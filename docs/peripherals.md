@@ -1,5 +1,15 @@
 # FM-16 FuryLink peripherals
 
+## Windows
+
+In `build\FM-16.exe`, open **Hardware** and choose one of the four FuryLink slots. Select a device to install or replace it, or choose **Uninstall Hardware** to free the slot. The slot label shows the current device. Changes take effect immediately. Reboot preserves the configuration, and closing the emulator clears it.
+
+Press **Ctrl+O** to mount a matching disk from the table below and **Ctrl+R** to reboot. For saves, mount a trusted copy with **Ctrl+Shift+O**. Applications that check for devices only at startup need to be relaunched after a change.
+
+Loopback works with `Diagnostics.f32`. Mono Sampler supplies a 440 Hz test tone to `CloverSampler.f32`. Scanner and Camera use a test chart and color bars. Modem and Ethernet use simulated services. The printer accepts guest output and supports **Remove Paper** and **Load Paper**. Use **Disconnect** and **Reconnect** on the other cards to simulate an interrupted connection. Physical capture, source selection and print preview are Mac-only.
+
+## macOS
+
 Use **Hardware → FuryLink 1–4** in `build/FM-16.app`. Install a device
 in a free slot, mount its disk and restart with Command-R. The programs
 use the first matching card. To save, copy the disk outside `build/`,
@@ -29,7 +39,7 @@ and [decisions 031, 032, 035 and 041](Decisions.md).
 ## Existing guest interface
 
 Four hot-pluggable slots share a 16-bit, 4 MHz bus with a theoretical
-8 MB/s aggregate limit. Mac slots 1–4 correspond to guest indices 0–3.
+8 MB/s aggregate limit. Host slots 1–4 correspond to guest indices 0–3.
 Each window begins at `0xF10000 + index * 0x100`. All offsets below are hex.
 
 | Offset | Current behavior |

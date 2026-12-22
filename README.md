@@ -23,6 +23,8 @@ Press **Ctrl+O** to mount `build\Orbit.f32` read-only. Press **Ctrl+R** to reboo
 
 For saves, copy a trusted disk outside `build\` and open the copy with **Ctrl+Shift+O**. **Ctrl+N** mounts a new blank FuryDisk without rebooting. Build and test [Reef](demos/reef/README.md#build) with `python demos/reef/windows.py --check` using Python 3.14.
 
+Use **Hardware → FuryLink 1–4** to attach up to four [virtual peripherals](docs/peripherals.md). Each slot can be changed while the machine runs.
+
 ## First boot on macOS
 
 Install the Xcode command line tools, CMake 3.20 or newer and Python 3.9 or newer. From a fresh checkout, run

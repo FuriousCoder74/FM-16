@@ -13,7 +13,7 @@ ctest --preset windows -j4
 build\FM-16.exe
 ```
 
-Keep `furyos.bin` beside `FM-16.exe`. The Win32 app supports keyboard, mouse, video and stereo output. Native FuryStudio, hardware menus, host capture and the graphical debugger remain Mac-only.
+Keep `furyos.bin` beside `FM-16.exe`. The Win32 app supports keyboard, mouse, video, stereo output and four virtual FuryLink devices. Native FuryStudio, host capture and the graphical debugger remain Mac-only.
 
 | Shortcut | Action |
 |---|---|
@@ -25,6 +25,8 @@ Keep `furyos.bin` beside `FM-16.exe`. The Win32 app supports keyboard, mouse, vi
 | Ctrl+P | Pause or resume |
 
 Mounting or unmounting a disk leaves the current program and pause state intact. To start a mounted boot disk, type `DISKLOAD` at the FuryOS prompt and press Enter, or choose **Reboot**. A disk present during startup follows the normal boot sequence.
+
+Choose **Hardware → FuryLink 1–4** to install, replace or remove a [virtual device](docs/peripherals.md). Each slot works independently. Hot-plugging leaves the machine running. Reboot keeps the installed devices and lets FuryOS count them again. For a quick test, select **Ethernet** in any slot, mount `build\FuryNet.f32` and press **Ctrl+R** to run the offline echo test.
 
 Keep writable copies outside `build\`. A guest can overwrite any sector. Use an unused filename for a blank disk. Wait for guest saves to finish. Completed writes are saved through a temporary file on eject, disk replacement, restart and normal close. If saving fails, the disk stays mounted for a retry. Avoid editing a mounted disk elsewhere or forcing the app to quit.
 

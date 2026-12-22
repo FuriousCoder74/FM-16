@@ -7,6 +7,7 @@
 #include <commdlg.h>
 #include <mmsystem.h>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -20,6 +21,92 @@ int pointerX, pointerY;
 enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank };
 fs::path mounted;
 bool paused;
+
+// Device choices match FuryLink IDs. Zero is the host's empty slot.
+constexpr int ports = 4;
+constexpr Word loopback = 1, sampler = 2, toggleLine = Machine::Ethernet + 1;
+constexpr const wchar_t *devices[] = {
+    L"Empty", L"Loopback", L"Mono Sampler (440 Hz tone)", L"Serial Modem",
+    L"Printer", L"Scanner", L"Camera", L"Ethernet"
+};
+static_assert(std::size(devices) == toggleLine);
+constexpr int hardwareBase = 100, commandsPerPort = toggleLine + 1;
+constexpr int commandFor(int port, Word action) {
+    return hardwareBase + port * commandsPerPort + action;
+}
+
+Word deviceAt(int port) {
+    if (!machine->attached[port]) return 0;
+    if (machine->samplers[port].installed) return sampler;
+    auto id = machine->cards[port].id;
+    return id ? id : loopback;
+}
+
+void configure(Machine &m, int port, Word id) {
+    if (id <= loopback) m.attach(port, id == loopback);
+    else if (id == sampler) m.installSampler(port);
+    else m.installCard(port, id);
+}
+
+HMENU hardware;
+void refreshPort(int port) {
+    auto id = deviceAt(port);
+    const auto &card = machine->cards[port];
+    auto label = L"FuryLink &" + std::to_wstring(port + 1) + L"  -  " + devices[id];
+    if (card.offline) label += card.id == Machine::Printer ? L" (no paper)" : L" (offline)";
+    MENUITEMINFOW item{sizeof item};
+    item.fMask = MIIM_STRING;
+    item.dwTypeData = label.data();
+    SetMenuItemInfoW(hardware, port, TRUE, &item);
+    auto menu = GetSubMenu(hardware, port);
+    CheckMenuRadioItem(menu, commandFor(port, 0), commandFor(port, Machine::Ethernet),
+                       commandFor(port, id), MF_BYCOMMAND);
+    auto action = card.id == Machine::Printer ? (card.offline ? L"Load Paper" : L"Remove Paper")
+                                             : (card.offline ? L"Reconnect" : L"Disconnect");
+    int line = commandFor(port, toggleLine);
+    ModifyMenuW(menu, line, MF_BYCOMMAND | MF_STRING | (card.id ? MF_ENABLED : MF_GRAYED), line, action);
+}
+
+void addHardwareMenu(HMENU bar) {
+    hardware = CreatePopupMenu();
+    for (int port = 0; port < ports; ++port) {
+        auto menu = CreatePopupMenu();
+        AppendMenuW(menu, MF_STRING, commandFor(port, 0), L"Uninstall Hardware");
+        for (Word id = 1; id <= Machine::Ethernet; ++id)
+            AppendMenuW(menu, MF_STRING, commandFor(port, id), devices[id]);
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(menu, MF_STRING, commandFor(port, toggleLine), L"Disconnect");
+        AppendMenuW(hardware, MF_POPUP, UINT_PTR(menu), L"FuryLink");
+        refreshPort(port);
+    }
+    AppendMenuW(bar, MF_POPUP, UINT_PTR(hardware), L"&Hardware");
+}
+
+void hardwareCommand(int index) {
+    int port = index / commandsPerPort;
+    Word action = Word(index % commandsPerPort);
+    if (action == toggleLine)
+        machine->lineState(port, !machine->cards[port].offline);
+    else if (action != deviceAt(port))
+        configure(*machine, port, action);
+    refreshPort(port);
+}
+
+// Supply one frame of signed 8-bit mono samples without opening a host microphone.
+void runFrame() {
+    constexpr Tick frame = 400000;
+    for (int port = 0; port < ports; ++port) {
+        if (!machine->samplers[port].mode) continue;
+        Byte pcm[368];
+        auto count = (machine->phase + frame * 22050) / 24000000;
+        for (Tick i = 0; i < count; ++i) {
+            auto phase = ((machine->samples + i) * 440) % 22050;
+            pcm[i] = Byte(int(80 * std::sin(6.283185307179586 * phase / 22050)));
+        }
+        machine->feedSampler(port, {pcm, size_t(count)});
+    }
+    machine->run(frame);
+}
 
 // Keep each buffer alive until the device has finished playing it.
 struct Sound {
@@ -77,6 +164,16 @@ void restart() {
     fresh->load(rom);
     if (machine && !machine->disk.image.empty())
         fresh->mount(std::move(machine->disk.image), machine->disk.writable);
+    if (machine) {
+        for (int port = 0; port < ports; ++port) {
+            if (!machine->attached[port]) continue;
+            configure(*fresh, port, deviceAt(port));
+            auto &card = machine->cards[port];
+            if (card.offline) fresh->lineState(port, true);
+            fresh->cards[port].printed = std::move(card.printed);
+            fresh->cards[port].raster = card.raster;
+        }
+    }
     machine = std::move(fresh);
     pointerX = pointerY = 0;
 }
@@ -167,6 +264,10 @@ Word translate(WPARAM key) {
 LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_COMMAND:
+        if (LOWORD(w) >= hardwareBase && LOWORD(w) < commandFor(ports, 0)) {
+            hardwareCommand(LOWORD(w) - hardwareBase);
+            return 0;
+        }
         switch (LOWORD(w)) {
         case Open: case Writable: case Blank: {
             auto mode = Command(LOWORD(w));
@@ -253,6 +354,52 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
     }
     return DefWindowProcW(window, msg, w, l);
 }
+// Exercise menu commands and read back the identities visible to guest code.
+bool hardwareSmoke(HWND window) {
+    auto select = [&](int port, Word id) {
+        SendMessageW(window, WM_COMMAND, commandFor(port, id), 0);
+    };
+    auto detected = [&](int port, Word id) {
+        Word actual{};
+        auto state = GetMenuState(GetSubMenu(hardware, port), commandFor(port, id), MF_BYCOMMAND);
+        return state != UINT(-1) && (state & MF_CHECKED) &&
+               machine->peripheral(L0_ID + port * 256, false, actual) &&
+               actual == (id ? id : 0xffff);
+    };
+    auto ticks = machine->ticks;
+    for (int i = 0; i < ports; ++i) {
+        if (!detected(i, 0)) return false;
+        select(i, loopback);
+    }
+    if (ticks != machine->ticks) return false;
+    // Diagnostics probes all four loopbacks after a real reboot.
+    SendMessageW(window, WM_COMMAND, Restart, 0);
+    machine->run(48000000);
+    if (machine->cpu[0].r[6] != 15 || machine->cpu[0].r[7] != 0x600d) return false;
+    constexpr Word mixed[] = {Machine::Modem, Machine::Printer, Machine::Scanner, Machine::Camera};
+    for (int i = 0; i < ports; ++i) select(i, mixed[i]);
+    select(1, toggleLine);
+    SendMessageW(window, WM_COMMAND, Restart, 0);
+    for (int i = 0; i < ports; ++i)
+        if (!detected(i, mixed[i])) return false;
+    if (!machine->cards[1].offline) return false;
+    select(1, toggleLine);
+    select(2, 0);
+    if (machine->cards[1].offline || !detected(2, 0) || !detected(3, Machine::Camera)) return false;
+    select(2, Machine::Ethernet);
+    select(3, sampler);
+    if (!detected(2, Machine::Ethernet) || !detected(3, sampler)) return false;
+    Word mode = Machine::Sampler::Monitor;
+    if (!machine->peripheral(L3_ID + 10, true, mode)) return false;
+    runFrame();
+    if (!machine->samplers[3].peak || machine->links[3].empty()) return false;
+    for (int i = 0; i < ports; ++i) {
+        select(i, 0);
+        if (!detected(i, 0)) return false;
+    }
+    return true;
+}
+
 // Use the same mount and menu paths as a player, on disposable media.
 bool diskSmoke(HWND window, const fs::path &directory) {
     auto folder = fs::temp_directory_path() / (L"FM16-" + std::to_wstring(GetCurrentProcessId()));
@@ -336,6 +483,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
     AppendMenuW(disk, MF_STRING, Eject, L"&Unmount Disk\tCtrl+E");
     AppendMenuW(disk, MF_STRING, Blank, L"Mount &Blank Disk...\tCtrl+N");
     AppendMenuW(menu, MF_POPUP, UINT_PTR(disk), L"&Disk");
+    addHardwareMenu(menu);
     AppendMenuW(menu, MF_STRING, Restart, L"&Reboot");
     AppendMenuW(menu, MF_STRING, Pause, L"&Pause");
     ACCEL keys[] = {{FVIRTKEY | FCONTROL | FSHIFT, 'O', Writable}, {FVIRTKEY | FCONTROL, 'N', Blank},
@@ -378,6 +526,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
         if (!machine->down['W']) return 6;
         SendMessageW(window, WM_KEYUP, 'W', 0);
         if (machine->down['W']) return 7;
+        if (!hardwareSmoke(window)) return 10;
         return diskSmoke(window, directory) ? 0 : 8;
     }
     ShowWindow(window, show);
@@ -396,7 +545,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
         if (now >= next) {
             next = std::max(next + nanoseconds(16666667), now);
             if (!paused) {
-                machine->run(400000);
+                runFrame();
                 sound.play();
                 InvalidateRect(window, nullptr, FALSE);
             }
