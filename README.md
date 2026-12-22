@@ -21,6 +21,8 @@ ctest --preset windows -j4
 
 Press **Ctrl+O** and choose `build\Orbit.f32` to boot it read-only. Fly with **WASD** and hold **Space** over a star.
 
+For saves, copy a trusted disk outside `build\` and open the copy with **Ctrl+Shift+O**. **Ctrl+N** mounts a new blank FuryDisk without rebooting. Build and test [Reef](demos/reef/README.md#build) with `python demos/reef/windows.py --check` using Python 3.14.
+
 ## First boot on macOS
 
 Install the Xcode command line tools, CMake 3.20 or newer and Python 3.9 or newer. From a fresh checkout, run

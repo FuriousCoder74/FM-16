@@ -1,6 +1,7 @@
 #define NOMINMAX
 #define UNICODE
 #include "machine.hpp"
+#include "empty_disk.hpp"
 #include <windows.h>
 #include <windowsx.h>
 #include <commdlg.h>
@@ -16,7 +17,8 @@ namespace fs = std::filesystem;
 std::unique_ptr<Machine> machine;
 std::vector<Byte> rom;
 int pointerX, pointerY;
-enum Command { Open = 1, Restart, Eject, Pause };
+enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank };
+fs::path mounted;
 bool paused;
 
 // Keep each buffer alive until the device has finished playing it.
@@ -74,9 +76,65 @@ void restart() {
     auto fresh = std::make_unique<Machine>();
     fresh->load(rom);
     if (machine && !machine->disk.image.empty())
-        fresh->mount(std::move(machine->disk.image), false);
+        fresh->mount(std::move(machine->disk.image), machine->disk.writable);
     machine = std::move(fresh);
     pointerX = pointerY = 0;
+}
+
+// Publish only complete images. CREATE_NEW also protects a pre-existing
+// scratch file, and a new disk never replaces an existing destination.
+bool publish(const fs::path &path, const std::vector<Byte> &bytes, bool replace) {
+    auto temp = path;
+    temp += L"." + std::to_wstring(GetCurrentProcessId()) + L".tmp";
+    HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    bool ok = WriteFile(file, bytes.data(), DWORD(bytes.size()), &written, nullptr) &&
+              written == bytes.size() && FlushFileBuffers(file);
+    if (CloseHandle(file) && ok &&
+        MoveFileExW(temp.c_str(), path.c_str(), replace ? MOVEFILE_REPLACE_EXISTING : 0))
+        return true;
+    DeleteFileW(temp.c_str());
+    return false;
+}
+
+bool flush(HWND window) {
+    auto &disk = machine->disk;
+    if (!disk.dirty) return true;
+    if (!publish(mounted, disk.image, true)) {
+        if (window)
+            MessageBoxW(window, L"Cannot save the disk. It remains mounted. Check free space, "
+                                L"permissions and open files, then retry.", L"FM-16", MB_ICONERROR);
+        return false;
+    }
+    disk.dirty = false;
+    return true;
+}
+
+bool mountDisk(HWND window, const fs::path &path, Command mode) {
+    // Flush before reading, including when reopening the same file.
+    if (!flush(window)) return false;
+    std::vector<Byte> image;
+    if (mode == Blank) {
+        image.resize(diskBytes);
+        std::copy_n(emptyDiskPrefix, sizeof emptyDiskPrefix, image.begin());
+        if (!publish(path, image, false)) return false;
+    } else {
+        if (mode == Writable) {
+            HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE,
+                                        FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+            if (handle == INVALID_HANDLE_VALUE) return false;
+            CloseHandle(handle);
+        }
+        image = readImage(path, diskBytes);
+    }
+    if (!machine->mount(std::move(image), mode != Open)) return false;
+    mounted = path;
+    auto title = L"FM-16  |  " + path.filename().wstring() +
+                 (mode == Open ? L" (read-only)" : L" (writable)");
+    SetWindowTextW(window, title.c_str());
+    return true;
 }
 
 bool draw(HWND window, HDC dc) {
@@ -110,7 +168,8 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_COMMAND:
         switch (LOWORD(w)) {
-        case Open: {
+        case Open: case Writable: case Blank: {
+            auto mode = Command(LOWORD(w));
             wchar_t path[32768]{};
             OPENFILENAMEW dialog{sizeof dialog};
             dialog.hwndOwner = window;
@@ -118,24 +177,38 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
             dialog.lpstrFile = path;
             dialog.nMaxFile = std::size(path);
             dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
-            if (!GetOpenFileNameW(&dialog)) return 0;
-            if (!machine->mount(readImage(path, 33554432), false)) {
-                MessageBoxW(window, L"Choose a readable 32 MiB FuryDisk.", L"FM-16", MB_ICONERROR);
+            dialog.lpstrDefExt = L"f32";
+            if (mode == Blank) {
+                dialog.lpstrTitle = L"Create and mount a blank FuryDisk";
+                dialog.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
+                if (!GetSaveFileNameW(&dialog)) return 0;
+            } else {
+                dialog.lpstrTitle = mode == Open ? L"Boot read-only" : L"Boot writable (use a trusted copy)";
+                if (!GetOpenFileNameW(&dialog)) return 0;
+            }
+            if (!mountDisk(window, path, mode)) {
+                if (machine->disk.dirty) return 0; // flush already reported the failure
+                MessageBoxW(window, mode == Blank ? L"Choose an unused filename in a writable folder."
+                                                  : L"Choose an accessible 32 MiB FuryDisk with the requested permissions.",
+                            L"FM-16", MB_ICONERROR);
                 return 0;
             }
-            auto title = L"FM-16  |  " + fs::path(path).filename().wstring() + L" (read-only)";
-            SetWindowTextW(window, title.c_str());
+            if (mode == Blank) return 0;
             break;
         }
         case Eject:
+            if (!flush(window)) return 0;
             machine->eject();
+            mounted.clear();
             SetWindowTextW(window, L"FM-16");
             return 0;
         case Pause:
             paused = !paused;
             CheckMenuItem(GetMenu(window), Pause, paused ? MF_CHECKED : MF_UNCHECKED);
             return 0;
-        case Restart: break;
+        case Restart:
+            if (!flush(window)) return 0;
+            break;
         default: return 0;
         }
         restart();
@@ -171,11 +244,71 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
         pointerY = y;
         return 0;
     }
+    case WM_QUERYENDSESSION:
+        return flush(nullptr);
+    case WM_CLOSE:
+        if (flush(window)) DestroyWindow(window);
+        return 0;
     case WM_DESTROY:
         PostQuitMessage(0);
         return 0;
     }
     return DefWindowProcW(window, msg, w, l);
+}
+// Use the same mount and menu paths as a player, on disposable media.
+bool diskSmoke(HWND window, const fs::path &directory) {
+    auto folder = fs::temp_directory_path() / (L"FM16-" + std::to_wstring(GetCurrentProcessId()));
+    if (!fs::create_directory(folder)) return false;
+    auto blank = folder / L"blank disk.f32";
+    auto game = folder / L"Orbit.f32";
+    auto check = [&] {
+        auto ticks = machine->ticks;
+        if (!mountDisk(window, blank, Blank) || machine->ticks != ticks || !machine->disk.writable ||
+            mountDisk(window, blank, Blank)) return false;
+        std::vector<Byte> expected(diskBytes);
+        std::copy_n(emptyDiskPrefix, sizeof emptyDiskPrefix, expected.begin());
+        if (readImage(blank, diskBytes) != expected) return false;
+        fs::copy_file(directory / L"Orbit.f32", game);
+        if (!mountDisk(window, game, Writable)) return false;
+        SendMessageW(window, WM_COMMAND, Restart, 0);
+        machine->schedule({Input::Motion, 46000000, 244, 200, 1});
+        machine->run(49500000);
+        if (!machine->disk.dirty || machine->cpu[0].fault) return false;
+        auto saved = machine->disk.image;
+        if (saved == readImage(game, diskBytes)) return false;
+        // A sharing violation must leave the guest's changes available for retry.
+        HANDLE lock = CreateFileW(game.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (lock == INVALID_HANDLE_VALUE) return false;
+        bool blocked = !flush(nullptr) && machine->disk.dirty;
+        CloseHandle(lock);
+        if (!blocked) return false;
+        SendMessageW(window, WM_COMMAND, Restart, 0);
+        if (!machine->disk.writable || machine->disk.dirty || saved != readImage(game, diskBytes)) return false;
+        SendMessageW(window, WM_COMMAND, Eject, 0);
+        if (!machine->disk.image.empty() || !mountDisk(window, game, Open) ||
+            machine->disk.writable || machine->disk.image != saved) return false;
+        // Exercise each remaining flush path with a marker in the last sector.
+        for (int action : {0, int(Eject), int(WM_CLOSE)}) {
+            if (!mountDisk(window, blank, Writable)) return false;
+            ++expected.back();
+            machine->disk.image.back() = expected.back();
+            machine->disk.dirty = true;
+            if (!action) {
+                if (!mountDisk(window, game, Open)) return false;
+            } else if (action == Eject) {
+                SendMessageW(window, WM_COMMAND, Eject, 0);
+            } else {
+                SendMessageW(window, WM_CLOSE, 0, 0);
+            }
+            if (readImage(blank, diskBytes) != expected) return false;
+        }
+        return !IsWindow(window);
+    };
+    bool passed = check();
+    fs::remove(blank);
+    fs::remove(game);
+    fs::remove(folder);
+    return passed;
 }
 } // namespace
 
@@ -199,11 +332,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
     auto menu = CreateMenu();
     auto disk = CreatePopupMenu();
     AppendMenuW(disk, MF_STRING, Open, L"&Open and boot (read-only)...\tCtrl+O");
+    AppendMenuW(disk, MF_STRING, Writable, L"Open and boot (&writable)...\tCtrl+Shift+O");
+    AppendMenuW(disk, MF_STRING, Blank, L"&New blank disk (writable)...\tCtrl+N");
     AppendMenuW(disk, MF_STRING, Eject, L"&Eject\tCtrl+E");
     AppendMenuW(menu, MF_POPUP, UINT_PTR(disk), L"&Disk");
     AppendMenuW(menu, MF_STRING, Restart, L"&Restart");
     AppendMenuW(menu, MF_STRING, Pause, L"&Pause");
-    ACCEL keys[] = {{FVIRTKEY | FCONTROL, 'O', Open}, {FVIRTKEY | FCONTROL, 'E', Eject},
+    ACCEL keys[] = {{FVIRTKEY | FCONTROL | FSHIFT, 'O', Writable}, {FVIRTKEY | FCONTROL, 'N', Blank},
+                    {FVIRTKEY | FCONTROL, 'O', Open}, {FVIRTKEY | FCONTROL, 'E', Eject},
                     {FVIRTKEY | FCONTROL, 'R', Restart}, {FVIRTKEY | FCONTROL, 'P', Pause}};
     auto shortcuts = CreateAcceleratorTableW(keys, std::size(keys));
     RECT size{0, 0, 960, 600};
@@ -230,7 +366,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
         SendMessageW(window, WM_KEYDOWN, 'W', 0);
         if (!machine->down['W']) return 6;
         SendMessageW(window, WM_KEYUP, 'W', 0);
-        return machine->down['W'] ? 7 : 0;
+        if (machine->down['W']) return 7;
+        return diskSmoke(window, directory) ? 0 : 8;
     }
     ShowWindow(window, show);
     Sound sound;

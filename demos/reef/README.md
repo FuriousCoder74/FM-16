@@ -2,6 +2,8 @@
 
 ## Play
 
+On Windows, copy `build\Reef.f32` outside the build folder. **Ctrl+Shift+O** boots the copy writable. **Ctrl+O** boots read-only. **Ctrl+E** saves completed writes and ejects the disk.
+
 Copy the [locally built](#build) disk image `build/Reef.f32` outside the build directory. In FM-16 press ⌘O, choose the copy and enable **Allow guest writes to this image** to save checkpoints and scores. Press ⌘R to boot, or enter `DISKLOAD` at the FuryOS prompt. Eject with ⌘E or quit normally to flush writes. Read-only play is supported.
 
 Select **New Game** with Return. Steer right to the jumping fish beside the starting harbor and let go. When **Fish Here** appears, press Space. Tap Space when the gold bead crosses either green arc. Both arcs shift after each hit. A centered hit fills half the meter and an edge hit fills a quarter. Harder fish have smaller arcs. An upgraded rod widens the arcs or the sweet spot. Three misses lose the fish. Each chapter’s first catch starts a 45–65 second hunt countdown. Docking and menus freeze it.
@@ -30,6 +32,16 @@ The next chapter restores five hull units and carries over your credits, upgrade
 | The Hollow Atoll | 2560 × 1600 | Kraken | 20 | Move vertically out of the marked sweep. Shoot the heart during recovery. The second phase shortens the warning. |
 
 ## Build
+
+On Windows, [build the emulator](../../BUILDING.md#windows-x64) first. From the repository root with Python 3.14, run
+
+```bat
+python demos/reef/windows.py --check
+```
+
+The helper installs pinned Pillow and NumPy in `build\reef-env`, downloads the official LLVM 21.1.8 archive (943 MB), verifies its SHA-256 and keeps only Clang under `build\llvm`. Set `CLANG` to an existing compatible compiler to skip the download. Omit `--check` to build without running the disk and gameplay checks. The resulting image is `build\Reef.f32`.
+
+### macOS
 
 Use the repository release preset to build the emulator and ROM. The game uses the existing FuryCC backend, FuryASM, executable segment packer, FuryDisk and FuryAudio converter. Tested with Apple Clang 21, Python 3.13, Pillow 13 and NumPy 2.5.5. The Clang driver must accept the MSP430 target. No SDK or emulator patches are required.
 

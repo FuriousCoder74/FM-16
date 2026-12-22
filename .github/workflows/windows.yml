@@ -18,6 +18,8 @@ jobs:
           cmake --preset windows || exit /b 1
           cmake --build --preset windows --parallel 4 || exit /b 1
           ctest --preset windows -j4 || exit /b 1
+      - name: Build and test Reef
+        run: python demos/reef/windows.py --check
       - uses: actions/upload-artifact@v4
         with:
           name: FM-16-windows-x64
@@ -27,6 +29,7 @@ jobs:
             build/furydbg.exe
             build/furyos.bin
             build/*.f32
+            build/Reef.f32.sha256
             build/benchmark/disk.f32
             LICENSE
             THIRD_PARTY_NOTICES.md

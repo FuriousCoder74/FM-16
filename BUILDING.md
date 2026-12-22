@@ -13,7 +13,20 @@ ctest --preset windows -j4
 build\FM-16.exe
 ```
 
-Keep `furyos.bin` beside `FM-16.exe`. **Ctrl+O** opens a 32 MiB disk and restarts the machine. Try `build\Orbit.f32`, `build\PrismPaint.f32` or `build\CloverTracker.f32`. **Ctrl+R** restarts, **Ctrl+P** pauses or resumes and **Ctrl+E** ejects. The Win32 app supports keyboard, mouse, video and stereo output. It mounts disks read-only. Native FuryStudio, hardware menus, host capture and the graphical debugger remain Mac-only.
+Keep `furyos.bin` beside `FM-16.exe`. The Win32 app supports keyboard, mouse, video and stereo output. Native FuryStudio, hardware menus, host capture and the graphical debugger remain Mac-only.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+O | Boot a 32 MiB disk read-only |
+| Ctrl+Shift+O | Boot a writable copy of a trusted disk |
+| Ctrl+N | Create and mount a blank 32 MiB FuryFS disk without restarting |
+| Ctrl+E | Eject the disk |
+| Ctrl+R | Restart with the current disk and write permission |
+| Ctrl+P | Pause or resume |
+
+Keep writable copies outside `build\`. A guest can overwrite any sector. Use an unused filename for a blank disk. Wait for guest saves to finish. Completed writes are saved through a temporary file on eject, disk replacement, restart and normal close. If saving fails, the disk stays mounted for a retry. Avoid editing a mounted disk elsewhere or forcing the app to quit.
+
+For [Reef](demos/reef/README.md#build), run `python demos/reef/windows.py --check` with Python 3.14. Windows CI includes Reef in the downloadable ZIP.
 
 Use `build\furydbg.exe` for debugging. For a headless boot check, run
 
@@ -21,7 +34,7 @@ Use `build\furydbg.exe` for debugging. For a headless boot check, run
 build\fm16.exe build\furyos.bin 48000000 --disk build\Diagnostics.f32
 ```
 
-Look for Core 0 R7 equal to `600d` and zero faults on both cores. CTest also runs `windows_boot`, which creates a hidden Win32 window, restarts into Diagnostics, draws to a bitmap and checks keyboard input. It does not test physical audio output. For SDK commands below use `python` in place of `python3` if needed.
+Look for Core 0 R7 equal to `600d` and zero faults on both cores. CTest also runs `windows_boot`, which creates a hidden Win32 window, boots Diagnostics, draws to a bitmap and checks keyboard input, blank disks, Orbit score persistence and save retries. It does not test physical audio output. For SDK commands below use `python` in place of `python3` if needed.
 
 ## Build and launch on macOS
 
