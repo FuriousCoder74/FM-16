@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,7 +29,15 @@ def compiler():
                 if hashlib.file_digest(stream, "sha256").hexdigest() != SHA256:
                     sys.exit("LLVM archive checksum mismatch")
             member = PACKAGE + "/bin/clang.exe"
-            subprocess.run(["tar.exe", "-xf", archive, "-C", temp, member], check=True)
+            # Hosted runners can pick up a tar.exe that stalls on drive-letter paths.
+            # Stop reading the archive as soon as the verified compiler is unpacked.
+            with tarfile.open(archive, "r:xz") as package:
+                for entry in package:
+                    if entry.name == member and entry.isfile():
+                        package.extract(entry, temp, filter="data")
+                        break
+                else:
+                    sys.exit("Clang executable missing from LLVM archive")
             dest.parent.mkdir(parents=True, exist_ok=True)
             (Path(temp) / member).rename(dest)
     return str(dest)

@@ -1,11 +1,16 @@
 name: Windows
-on: [push, pull_request]
+on: [push, pull_request, merge_group, workflow_dispatch]
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Windows build and tests
     runs-on: windows-2022
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,6 +24,8 @@ jobs:
           cmake --build --preset windows --parallel 4 || exit /b 1
           ctest --preset windows -j4 || exit /b 1
       - name: Build and test Reef
+        env:
+          PYTHONUNBUFFERED: '1'
         run: python demos/reef/windows.py --check
       - uses: actions/upload-artifact@v4
         with:
