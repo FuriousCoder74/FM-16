@@ -183,7 +183,7 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
                 dialog.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY;
                 if (!GetSaveFileNameW(&dialog)) return 0;
             } else {
-                dialog.lpstrTitle = mode == Open ? L"Boot read-only" : L"Boot writable (use a trusted copy)";
+                dialog.lpstrTitle = mode == Open ? L"Mount Disk (read-only)" : L"Mount Disk (writable, use a trusted copy)";
                 if (!GetOpenFileNameW(&dialog)) return 0;
             }
             if (!mountDisk(window, path, mode)) {
@@ -193,8 +193,7 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
                             L"FM-16", MB_ICONERROR);
                 return 0;
             }
-            if (mode == Blank) return 0;
-            break;
+            return 0;
         }
         case Eject:
             if (!flush(window)) return 0;
@@ -208,13 +207,12 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
             return 0;
         case Restart:
             if (!flush(window)) return 0;
-            break;
+            restart();
+            paused = false;
+            CheckMenuItem(GetMenu(window), Pause, MF_UNCHECKED);
+            return 0;
         default: return 0;
         }
-        restart();
-        paused = false;
-        CheckMenuItem(GetMenu(window), Pause, MF_UNCHECKED);
-        return 0;
     case WM_PAINT: {
         PAINTSTRUCT ps;
         auto dc = BeginPaint(window, &ps);
@@ -269,7 +267,7 @@ bool diskSmoke(HWND window, const fs::path &directory) {
         std::copy_n(emptyDiskPrefix, sizeof emptyDiskPrefix, expected.begin());
         if (readImage(blank, diskBytes) != expected) return false;
         fs::copy_file(directory / L"Orbit.f32", game);
-        if (!mountDisk(window, game, Writable)) return false;
+        if (!mountDisk(window, game, Writable) || machine->ticks != ticks) return false;
         SendMessageW(window, WM_COMMAND, Restart, 0);
         machine->schedule({Input::Motion, 46000000, 244, 200, 1});
         machine->run(49500000);
@@ -313,7 +311,9 @@ bool diskSmoke(HWND window, const fs::path &directory) {
 } // namespace
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
-    bool smoke = std::string(args) == "--smoke";
+    std::string command(args);
+    command.erase(command.find_last_not_of(" \t") + 1);
+    bool smoke = command == "--smoke";
     wchar_t path[32768]{};
     GetModuleFileNameW(nullptr, path, std::size(path));
     auto directory = fs::path(path).parent_path();
@@ -331,12 +331,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
     if (!RegisterClassW(&cls)) return 2;
     auto menu = CreateMenu();
     auto disk = CreatePopupMenu();
-    AppendMenuW(disk, MF_STRING, Open, L"&Open and boot (read-only)...\tCtrl+O");
-    AppendMenuW(disk, MF_STRING, Writable, L"Open and boot (&writable)...\tCtrl+Shift+O");
-    AppendMenuW(disk, MF_STRING, Blank, L"&New blank disk (writable)...\tCtrl+N");
-    AppendMenuW(disk, MF_STRING, Eject, L"&Eject\tCtrl+E");
+    AppendMenuW(disk, MF_STRING, Open, L"&Mount Disk...\tCtrl+O");
+    AppendMenuW(disk, MF_STRING, Writable, L"Mount Disk (&Writable)...\tCtrl+Shift+O");
+    AppendMenuW(disk, MF_STRING, Eject, L"&Unmount Disk\tCtrl+E");
+    AppendMenuW(disk, MF_STRING, Blank, L"Mount &Blank Disk...\tCtrl+N");
     AppendMenuW(menu, MF_POPUP, UINT_PTR(disk), L"&Disk");
-    AppendMenuW(menu, MF_STRING, Restart, L"&Restart");
+    AppendMenuW(menu, MF_STRING, Restart, L"&Reboot");
     AppendMenuW(menu, MF_STRING, Pause, L"&Pause");
     ACCEL keys[] = {{FVIRTKEY | FCONTROL | FSHIFT, 'O', Writable}, {FVIRTKEY | FCONTROL, 'N', Blank},
                     {FVIRTKEY | FCONTROL, 'O', Open}, {FVIRTKEY | FCONTROL, 'E', Eject},
@@ -349,9 +349,20 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
                                 nullptr, menu, instance, nullptr);
     if (!window) return 3;
     if (smoke) {
-        if (!machine->mount(readImage(directory / L"Diagnostics.f32", 33554432), false)) return 4;
-        SendMessageW(window, WM_COMMAND, Restart, 0);
+        // Inserting at READY must leave the monitor idle until DISKLOAD.
         machine->run(48000000);
+        auto ticks = machine->ticks;
+        if (!mountDisk(window, directory / L"Diagnostics.f32", Open) || machine->ticks != ticks)
+            return 4;
+        machine->run(8000000);
+        auto &cpu = machine->cpu[0];
+        if (cpu.pc < ROM || !cpu.blocked || cpu.r[7] == 0x600d || machine->disk.busy)
+            return 9;
+        for (char key : std::string("DISKLOAD\r")) {
+            SendMessageW(window, WM_KEYDOWN, key, 0);
+            SendMessageW(window, WM_KEYUP, key, 0);
+        }
+        machine->run(12000000);
         auto dc = GetDC(window);
         auto buffer = CreateCompatibleDC(dc);
         auto surface = CreateCompatibleBitmap(dc, 960, 600);

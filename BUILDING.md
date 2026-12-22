@@ -17,12 +17,14 @@ Keep `furyos.bin` beside `FM-16.exe`. The Win32 app supports keyboard, mouse, vi
 
 | Shortcut | Action |
 |---|---|
-| Ctrl+O | Boot a 32 MiB disk read-only |
-| Ctrl+Shift+O | Boot a writable copy of a trusted disk |
+| Ctrl+O | Mount Disk (read-only) |
+| Ctrl+Shift+O | Mount Disk (Writable) |
 | Ctrl+N | Create and mount a blank 32 MiB FuryFS disk without restarting |
-| Ctrl+E | Eject the disk |
-| Ctrl+R | Restart with the current disk and write permission |
+| Ctrl+E | Unmount Disk |
+| Ctrl+R | Reboot with the current disk and write permission |
 | Ctrl+P | Pause or resume |
+
+Mounting or unmounting a disk leaves the current program and pause state intact. To start a mounted boot disk, type `DISKLOAD` at the FuryOS prompt and press Enter, or choose **Reboot**. A disk present during startup follows the normal boot sequence.
 
 Keep writable copies outside `build\`. A guest can overwrite any sector. Use an unused filename for a blank disk. Wait for guest saves to finish. Completed writes are saved through a temporary file on eject, disk replacement, restart and normal close. If saving fails, the disk stays mounted for a retry. Avoid editing a mounted disk elsewhere or forcing the app to quit.
 

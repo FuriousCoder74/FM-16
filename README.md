@@ -19,7 +19,7 @@ ctest --preset windows -j4
 .\build\FM-16.exe
 ```
 
-Press **Ctrl+O** and choose `build\Orbit.f32` to boot it read-only. Fly with **WASD** and hold **Space** over a star.
+Press **Ctrl+O** to mount `build\Orbit.f32` read-only. Press **Ctrl+R** to reboot, or type `DISKLOAD` at the FuryOS prompt and press Enter. Fly with **WASD** and hold **Space** over a star.
 
 For saves, copy a trusted disk outside `build\` and open the copy with **Ctrl+Shift+O**. **Ctrl+N** mounts a new blank FuryDisk without rebooting. Build and test [Reef](demos/reef/README.md#build) with `python demos/reef/windows.py --check` using Python 3.14.
 

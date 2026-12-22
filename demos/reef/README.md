@@ -2,7 +2,7 @@
 
 ## Play
 
-On Windows, copy `build\Reef.f32` outside the build folder. **Ctrl+Shift+O** boots the copy writable. **Ctrl+O** boots read-only. **Ctrl+E** saves completed writes and ejects the disk.
+On Windows, copy `build\Reef.f32` outside the build folder. Mount the copy writable with **Ctrl+Shift+O** or read-only with **Ctrl+O**. Press **Ctrl+R** to reboot or enter `DISKLOAD` at the FuryOS prompt. **Ctrl+E** saves completed writes and unmounts the disk.
 
 Copy the [locally built](#build) disk image `build/Reef.f32` outside the build directory. In FM-16 press ⌘O, choose the copy and enable **Allow guest writes to this image** to save checkpoints and scores. Press ⌘R to boot, or enter `DISKLOAD` at the FuryOS prompt. Eject with ⌘E or quit normally to flush writes. Read-only play is supported.
 
