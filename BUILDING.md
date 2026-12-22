@@ -1,8 +1,29 @@
 # Building FM-16
 
-Run commands from the repository root. Source assets are included in ordinary Git. The release preset uses Unix Makefiles. On macOS install the Xcode command line tools and CMake. The desktop deployment target is macOS 13. The core and CLI are intended for portable use. Linux and Windows builds are unverified.
+Run commands from the repository root. Source assets are included in ordinary Git. Use a fresh build directory when changing generators.
 
-## Build and launch
+## Windows x64
+
+Install Visual Studio 2022 or newer with Desktop development with C++, the Windows SDK and C++ CMake tools for Windows. Use an x64 Native Tools Command Prompt with Python 3.9+, CMake 3.20+ and Ninja on PATH. If CMake or Ninja is missing, run `python -m pip install cmake ninja` in a virtual environment.
+
+```bat
+cmake --preset windows
+cmake --build --preset windows --parallel 4
+ctest --preset windows -j4
+build\FM-16.exe
+```
+
+Keep `furyos.bin` beside `FM-16.exe`. **Ctrl+O** opens a 32 MiB disk and restarts the machine. Try `build\Orbit.f32`, `build\PrismPaint.f32` or `build\CloverTracker.f32`. **Ctrl+R** restarts, **Ctrl+P** pauses or resumes and **Ctrl+E** ejects. The Win32 app supports keyboard, mouse, video and stereo output. It mounts disks read-only. Native FuryStudio, hardware menus, host capture and the graphical debugger remain Mac-only.
+
+Use `build\furydbg.exe` for debugging. For a headless boot check, run
+
+```bat
+build\fm16.exe build\furyos.bin 48000000 --disk build\Diagnostics.f32
+```
+
+Look for Core 0 R7 equal to `600d` and zero faults on both cores. CTest also runs `windows_boot`, which creates a hidden Win32 window, restarts into Diagnostics, draws to a bitmap and checks keyboard input. It does not test physical audio output. For SDK commands below use `python` in place of `python3` if needed.
+
+## Build and launch on macOS
 
 Install CMake 3.20 or later, Python 3.9 or later and a C++20 compiler. On macOS use Apple command line tools with a modern SDK. The standard build uses the Python standard library.
 

@@ -36,7 +36,7 @@ class Packaging(unittest.TestCase):
 
     def test_maximum_boot(self):
         source = self.folder / 'full.asm'
-        source.write_text(f'.include "{DIAGNOSTIC}"\n.org 62464\n' +
+        source.write_text(f'.include "{DIAGNOSTIC.as_posix()}"\n.org 62464\n' +
                           ''.join(f'.section {bank}\n.byte 7\n'
                                   for bank in ('DRAM', 'VRAM', 'ARAM', 'LUT')))
         cli('furypack.py', 'pack', source, self.exe)

@@ -104,4 +104,4 @@ enum Register : std::uint32_t {{ {mmio} }};
     doc+='\nPrism commands begin with opcode and total word count. Except for END, follow with destination offset low/high, width in bytes, height and byte pitch. Coordinates are signed. AFFINE accepts 25 words with wrap.\n'
     doc+='\n|Opcode|Command|Words|Remaining fields|\n|---|---|---|---|\n'
     doc+=''.join(f'|{i}|{name}|{n}|{fields}|\n' for i,(name,n,fields) in enumerate(prism_commands))
-    Path(sys.argv[2]).write_text(doc)
+    Path(sys.argv[2]).write_bytes(doc.encode('utf-8'))
