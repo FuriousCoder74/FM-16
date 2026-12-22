@@ -38,6 +38,18 @@ jobs:
           done
       - name: Test the emulator, SDK and bundled tools
         run: ctest --preset release -j4 --output-on-failure --no-tests=error
+      # Reef's lowering and timed replays depend on the guest code generated
+      # by Clang. Match the Windows guest compiler without changing Xcode.
+      - name: Install LLVM 21.1.8 for Reef
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=LLVM-21.1.8-macOS-ARM64.tar.xz
+          curl -fsSL --retry 2 "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.8/$archive" -o "$archive"
+          echo "b95bdd32a33a81ee4d40363aaeb26728a26783fcef26a4d80f65457433ea4669  $archive" | shasum -a 256 -c -
+          mkdir llvm
+          tar -xf "$archive" -C llvm --strip-components 1
+          llvm/bin/clang --version
+          echo "CLANG=$PWD/llvm/bin/clang" >> "$GITHUB_ENV"
       - name: Build and test Reef
         run: |
           python -m pip install -r demos/reef/requirements.txt

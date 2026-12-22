@@ -43,7 +43,7 @@ The helper installs pinned Pillow and NumPy in `build\reef-env`, downloads the o
 
 ### macOS
 
-Use the repository release preset to build the emulator and ROM. The game uses the existing FuryCC backend, FuryASM, executable segment packer, FuryDisk and FuryAudio converter. Tested with Apple Clang 21, Python 3.13, Pillow 13 and NumPy 2.5.5. The Clang driver must accept the MSP430 target. No SDK or emulator patches are required.
+Use the repository release preset to build the emulator and ROM with Xcode. Both CI workflows use LLVM Clang 21.1.8 for Reef's MSP430 IR. Set `CLANG` to that compiler's absolute path before building Reef if your default Clang differs. Apple Clang 17 produces a different guest executable that fails the timed harbor save replay. The game uses the existing FuryCC backend, FuryASM, executable segment packer, FuryDisk and FuryAudio converter.
 
 ```sh
 cmake --preset release
