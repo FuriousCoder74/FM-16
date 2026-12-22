@@ -103,7 +103,7 @@ python3 sdk/furypack.py inspect --disk --json build/check.f32
 build/fm16 build/furyos.bin 48000000 --disk build/check.f32
 ```
 
-A successful diagnostic leaves Core 0 R7 at `600d` and Core 1 R0 at `c33c`. Both fault fields should be zero. The inspector reports executable-relative byte offsets, global DMA addresses and padded resident sizes. Disk inspection covers the superblock, root and boot FAT links, first directory entry and executable. Add `--budget` to check all flat resource allocations and report preload capacity. The packer and disk builder replace their output after validation. Choose a fresh path to preserve an existing disk or save.
+A successful diagnostic leaves Core 0 R7 at `600d`. Both fault fields should be zero. The inspector reports executable-relative byte offsets, global DMA addresses and padded resident sizes. Disk inspection covers the superblock, root and boot FAT links, first directory entry and executable. Add `--budget` to check all flat resource allocations and report preload capacity. The packer and disk builder replace their output after validation. Choose a fresh path to preserve an existing disk or save.
 
 ## SDK verification
 

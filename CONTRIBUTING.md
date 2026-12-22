@@ -23,7 +23,7 @@ python3 sdk/disk.py demos/experiment.asm build/experiment.f32
 build/fm16 build/furyos.bin 48000000 --disk build/experiment.f32
 ```
 
-The original diagnostic leaves Core 0 R7 at `600d` and Core 1 R0 at `c33c`, with both fault fields zero. For a visual check, append `--frame build/experiment.ppm`.
+The original diagnostic leaves Core 0 R7 at `600d`, with both fault fields zero. For a visual check, append `--frame build/experiment.ppm`.
 
 3. For hardware changes, add a guest fixture and check its effects in the emulator. Keep timing deterministic. Exercise actual instructions, pipes, DMA and device registers. Keep host UI code outside the core.
 4. Reuse shared SDK formats. Check size, placement and alignment before booting a new disk. Record changes to public contracts in [Decisions.md](docs/Decisions.md).
