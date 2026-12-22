@@ -72,6 +72,9 @@ def compile_game(source):
             "-fno-slp-vectorize",
             "-fno-unroll-loops",
             "-fno-inline",
+            # Keep switch edges explicit. Some Clang builds otherwise emit
+            # constant tables of string pointers unsupported by FuryCC.
+            "-fno-jump-tables",
             "-O1",
             "-I",
             out,

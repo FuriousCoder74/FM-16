@@ -8,6 +8,23 @@ FM-16 is a fantasy computer with two Gemini-16 processors, a graphics chip calle
 |:---:|:---:|:---:|
 | ![Sailing in Reef](docs/reef/wake.png) | ![Tidepool on Prism](docs/tidepool.png) | ![Native music tracker](docs/clovertracker-native.png) |
 
+## First boot on Windows
+
+Use an x64 Visual Studio developer shell with CMake, Ninja and Python. See the [Windows setup](BUILDING.md#windows-x64).
+
+```powershell
+cmake --preset windows
+cmake --build --preset windows --parallel 4
+ctest --preset windows -j4
+.\build\FM-16.exe
+```
+
+Press **Ctrl+O** to mount `build\Orbit.f32` read-only. Press **Ctrl+R** to reboot, or type `DISKLOAD` at the FuryOS prompt and press Enter. Fly with **WASD** and hold **Space** over a star.
+
+For saves, copy a trusted disk outside `build\` and open the copy with **Ctrl+Shift+O**. **Ctrl+N** mounts a new blank FuryDisk without rebooting. Build and test [Reef](demos/reef/README.md#build) with `python demos/reef/windows.py --check` using Python 3.14.
+
+Use **Hardware → FuryLink 1–4** to attach up to four [virtual peripherals](docs/peripherals.md). Each slot can be changed while the machine runs.
+
 ## First boot on macOS
 
 Install the Xcode command line tools, CMake 3.20 or newer and Python 3.9 or newer. From a fresh checkout, run
@@ -21,7 +38,7 @@ open build/FM-16.app
 
 Press **⌘O**, choose `build/Orbit.f32` and press **⌘R** to boot. Fly with **WASD** and hold **Space** over a star. To keep saves, copy the disk outside `build/` and enable writes when mounting the copy.
 
-The desktop apps use macOS frameworks. The C++20 core and [headless CLI](BUILDING.md#headless-development) build separately from the UI. Linux and Windows support is unverified.
+The Windows and macOS emulators share the C++20 core and [headless CLI](BUILDING.md#headless-development). Native FuryStudio is macOS-only. Linux support is unverified.
 
 ## Explore the machine
 

@@ -2,6 +2,12 @@
   "version": 2,
   "configurePresets": [
     {
+      "name": "windows",
+      "inherits": "release",
+      "displayName": "FM-16 Windows Release",
+      "generator": "Ninja"
+    },
+    {
       "name": "release",
       "displayName": "FM-16 Release",
       "generator": "Unix Makefiles",
@@ -12,12 +18,14 @@
     }
   ],
   "buildPresets": [
+    { "name": "windows", "configurePreset": "windows" },
     {
       "name": "release",
       "configurePreset": "release"
     }
   ],
   "testPresets": [
+    { "name": "windows", "inherits": "release", "configurePreset": "windows" },
     {
       "name": "release",
       "configurePreset": "release",

@@ -1,8 +1,46 @@
 # Building FM-16
 
-Run commands from the repository root. Source assets are included in ordinary Git. The release preset uses Unix Makefiles. On macOS install the Xcode command line tools and CMake. The desktop deployment target is macOS 13. The core and CLI are intended for portable use. Linux and Windows builds are unverified.
+Run commands from the repository root. Source assets are included in ordinary Git. Use a fresh build directory when changing generators.
 
-## Build and launch
+## Windows x64
+
+Install Visual Studio 2022 or newer with Desktop development with C++, the Windows SDK and C++ CMake tools for Windows. Use an x64 Native Tools Command Prompt with Python 3.9+, CMake 3.20+ and Ninja on PATH. If CMake or Ninja is missing, run `python -m pip install cmake ninja` in a virtual environment.
+
+```bat
+cmake --preset windows
+cmake --build --preset windows --parallel 4
+ctest --preset windows -j4
+build\FM-16.exe
+```
+
+Keep `furyos.bin` beside `FM-16.exe`. The Win32 app supports keyboard, mouse, video, stereo output and four virtual FuryLink devices. Native FuryStudio, host capture and the graphical debugger remain Mac-only.
+
+| Shortcut | Action |
+|---|---|
+| Ctrl+O | Mount Disk (read-only) |
+| Ctrl+Shift+O | Mount Disk (Writable) |
+| Ctrl+N | Create and mount a blank 32 MiB FuryFS disk without restarting |
+| Ctrl+E | Unmount Disk |
+| Ctrl+R | Reboot with the current disk and write permission |
+| Ctrl+P | Pause or resume |
+
+Mounting or unmounting a disk leaves the current program and pause state intact. To start a mounted boot disk, type `DISKLOAD` at the FuryOS prompt and press Enter, or choose **Reboot**. A disk present during startup follows the normal boot sequence.
+
+Choose **Hardware → FuryLink 1–4** to install, replace or remove a [virtual device](docs/peripherals.md). Each slot works independently. Hot-plugging leaves the machine running. Reboot keeps the installed devices and lets FuryOS count them again. For a quick test, select **Ethernet** in any slot, mount `build\FuryNet.f32` and press **Ctrl+R** to run the offline echo test.
+
+Keep writable copies outside `build\`. A guest can overwrite any sector. Use an unused filename for a blank disk. Wait for guest saves to finish. Completed writes are saved through a temporary file on eject, disk replacement, restart and normal close. If saving fails, the disk stays mounted for a retry. Avoid editing a mounted disk elsewhere or forcing the app to quit.
+
+For [Reef](demos/reef/README.md#build), run `python demos/reef/windows.py --check` with Python 3.14. Windows CI includes Reef in the downloadable ZIP.
+
+Use `build\furydbg.exe` for debugging. For a headless boot check, run
+
+```bat
+build\fm16.exe build\furyos.bin 48000000 --disk build\Diagnostics.f32
+```
+
+Look for Core 0 R7 equal to `600d` and zero faults on both cores. CTest also runs `windows_boot`, which creates a hidden Win32 window, boots Diagnostics, draws to a bitmap and checks keyboard input, blank disks, Orbit score persistence and save retries. It does not test physical audio output. For SDK commands below use `python` in place of `python3` if needed.
+
+## Build and launch on macOS
 
 Install CMake 3.20 or later, Python 3.9 or later and a C++20 compiler. On macOS use Apple command line tools with a modern SDK. The standard build uses the Python standard library.
 
