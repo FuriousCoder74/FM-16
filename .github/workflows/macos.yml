@@ -1,0 +1,61 @@
+name: macOS
+on:
+  push:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    name: macOS build and tests
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Configure the Mac release
+        run: |
+          xcodebuild -version
+          clang --version
+          cmake --preset release -DPython3_EXECUTABLE="$(command -v python)"
+      - name: Build FM-16 and FuryStudio
+        run: |
+          cmake --build --preset release --parallel 4
+          test -x build/FM-16.app/Contents/MacOS/FM-16
+          test -x build/FuryStudio.app/Contents/MacOS/FuryStudio
+          for app in FM-16 FuryStudio; do
+            plutil -lint "build/$app.app/Contents/Info.plist"
+            cmp build/furyos.bin "build/$app.app/Contents/Resources/furyos.bin"
+          done
+      - name: Test the emulator, SDK and bundled tools
+        run: ctest --preset release -j4 --output-on-failure --no-tests=error
+      - name: Build and test Reef
+        run: |
+          python -m pip install -r demos/reef/requirements.txt
+          python demos/reef/build.py
+          python sdk/furydisk.py check build/Reef.f32
+          (cd build && shasum -a 256 -c Reef.f32.sha256)
+          python demos/reef/checks.py
+      - name: Package both unsigned app bundles
+        working-directory: build
+        run: |
+          for app in FM-16 FuryStudio; do
+            ditto -c -k --keepParent "$app.app" "$app.zip"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FM-16-macOS-${{ runner.arch }}
+          if-no-files-found: error
+          path: |
+            build/FM-16.zip
+            build/FuryStudio.zip
+            build/*.f32
+            build/Reef.f32.sha256
+            build/benchmark/disk.f32
+            LICENSE
+            THIRD_PARTY_NOTICES.md
