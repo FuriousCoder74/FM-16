@@ -1,0 +1,4 @@
+# Master tick, input type, port, bits. Allow the normal RAM check and disk boot.
+46000000 joy 0 8
+50000000 joy 0 18
+54000000 joy 0 0

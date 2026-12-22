@@ -1,0 +1,12 @@
+.section PRAM
+ldi r12,0
+ldi r13,242
+ldi r0,256
+st r0,[r12],ACK0-MODEL
+ldi r2,24000
+ldi r3,0
+ldi r0,3
+int 4
+wait 256
+ld r7,[r12],TIMER_STATUS0-MODEL
+int 1

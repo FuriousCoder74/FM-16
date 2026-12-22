@@ -1,0 +1,14 @@
+# Keep build inputs byte-identical across hosts, including Windows.
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.gif binary
+*.wav binary
+*.z5 binary
+*.zlib binary
+*.bmp binary
+*.img binary
+*.bin binary
+*.rom binary
+*.f32 binary
+*.fmstate binary

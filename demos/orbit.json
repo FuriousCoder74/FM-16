@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "source": "disk.asm",
+  "resources": [
+    {"name": "SKY.BIN", "path": "sky.asm", "kind": "asm", "lba": 200},
+    {"name": "DUSK.BIN", "path": "dusk.asm", "kind": "asm", "lba": 204},
+    {"name": "SCORE.DAT", "path": "score.asm", "kind": "asm", "lba": 208}
+  ]
+}

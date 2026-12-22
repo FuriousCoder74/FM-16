@@ -1,0 +1,22 @@
+.section ROM
+ldi r12,0
+ldi r13,241
+ld r0,[r12]
+ldi r1,18
+ldi r2,2
+st r2,[r12],16
+ld r3,[r12],14
+ldi r4,0
+ldi r5,242
+st r1,[r4],D0_LEN-MODEL
+ldi r0,14
+st r0,[r4],D0_SRC-MODEL
+st r13,[r4],D0_SRC_H-MODEL
+ldi r0,16
+st r0,[r4],D0_DST_H-MODEL
+ldi r0,13
+st r0,[r4],D0_CTRL-MODEL
+wait 8
+ld r6,[r4],D0_ERR-MODEL
+ld r7,[r12]
+halt

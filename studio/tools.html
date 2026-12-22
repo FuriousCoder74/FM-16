@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+:root{color-scheme:dark;--mint:#64ebbd;--soft:#a5abbd;--line:#30333f;--panel:#191b23}
+*{box-sizing:border-box}
+body{margin:0;color:#f2f4fa;font:14px -apple-system,sans-serif;background:#101116;display:grid;grid-template-columns:182px minmax(0,1fr);height:100vh}
+aside{display:flex;flex-direction:column;padding:25px 14px 18px;border-right:1px solid var(--line);background:#15171e;gap:5px}
+strong{font-size:18px;letter-spacing:-.5px} small,h3{color:var(--soft);font:bold 11px -apple-system;letter-spacing:1.2px;text-transform:uppercase}
+aside strong,aside small{padding:0 10px}aside small{margin:23px 0 5px}
+button,input,select{font:inherit;border-radius:7px;background:#242732;border:1px solid #393e4d;color:inherit;padding:8px 11px;min-height:32px}
+button{cursor:pointer;font-weight:500}button:hover:not(:disabled){background:#363a49}
+button:disabled{opacity:.45;cursor:default}
+aside button{text-align:left;border:none;background:none;padding:10px 11px}
+aside b{display:inline-block;width:26px;color:#848da2;font:13px ui-monospace,monospace}
+button.on,button.on:hover:not(:disabled){color:var(--mint);background:#1e3734;border-color:#306454}button.on b{color:inherit}
+.primary,.primary:hover:not(:disabled){background:var(--mint);color:#092119;border-color:transparent;font-weight:600}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+header,footer,.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{padding:21px 26px 19px;border-bottom:1px solid var(--line)}
+footer{padding:12px 25px;color:var(--soft);border-top:1px solid var(--line);font:12px ui-monospace,monospace;overflow-wrap:anywhere}
+#page{padding:22px 26px;overflow:auto;flex:1}
+h1{font-size:24px;letter-spacing:-.6px;margin:0 auto 0 0}h3{margin:0 0 16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:16px;min-width:0}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(285px,1fr);gap:16px;align-items:start}
+.equal{grid-template-columns:repeat(2,minmax(0,1fr))}
+.row+.row,.row+canvas,canvas+.row,.row+.swatches,.swatches+.row{margin-top:14px}
+p,label{color:var(--soft);font-size:13px;line-height:1.55}p:last-child{margin-bottom:0}
+label{display:inline-flex;gap:6px;align-items:center}
+input{width:76px;background:#101116;font:13px ui-monospace,monospace;padding:7px}
+input[type=checkbox]{width:16px;min-height:16px;accent-color:var(--mint)}
+input[type=color]{width:80px;height:44px;padding:3px}input[type=text]{width:115px}#ticks,#offset{width:110px}#start,#end{width:95px}#preview{max-height:340px;object-fit:contain}#atlas{max-width:100%;margin:auto}
+canvas{display:block;width:100%;image-rendering:pixelated;background:#0d0e14;cursor:crosshair;touch-action:none}
+canvas.square{max-width:min(51vh,460px);margin:auto}
+.swatches{display:grid;grid-template-columns:repeat(16,1fr);gap:3px}
+.swatches button{padding:0;aspect-ratio:1;border:none;border-radius:3px;min-height:0;position:relative}
+.swatches .active{outline:2px solid white;z-index:1;box-shadow:inset 0 0 0 2px #181921}
+.lock:after{content:'';background:white;position:absolute;top:3px;right:3px;border-radius:50%;width:5px;height:5px;box-shadow:0 0 2px black}
+.mono,pre,table{font:13px/1.65 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;color:#ccd3e2}
+table{width:100%;text-align:left;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+th{font:12px -apple-system;color:var(--soft)}
+tr[data-file]{cursor:pointer}tr[data-file]:hover,.chosen{background:#233737}
+progress{width:100%;accent-color:var(--mint);height:13px}
+.spacer{flex:1}.accent{color:var(--mint)}.error{color:#ff859e}
+#mask{position:fixed;inset:0;cursor:progress;background:#10111633;display:none}
+#mask.show{display:block}
+</style>
+<aside><strong><span class="accent">Fury</span>Studio</strong>
+<small>Prism</small><button data-tool="0"><b>01</b> Palette</button><button data-tool="1"><b>02</b> Sprites</button><button data-tool="2"><b>03</b> Tile maps</button><button data-tool="3"><b>04</b> Combiner</button>
+<button data-tool="8"><b>09</b> PrismPaint</button>
+<small>Clover</small><button data-tool="4"><b>05</b> PCM editor</button>
+<small>System</small><button data-tool="5"><b>06</b> Disk</button><button data-tool="6"><b>07</b> CPU &amp; memory</button><button data-tool="7"><b>08</b> Profiler</button>
+<div class="spacer"></div><small>FM-16 &nbsp; / &nbsp; REV 1</small></aside>
+<main><header><h1 id="title">FuryStudio</h1><button id="undo">Undo</button><button id="redo">Redo</button><button id="open">Open Project…</button><button id="save" class="primary">Save Project…</button></header>
+<div id="page"></div><footer id="status">Opening Tidepool…</footer></main><div id="mask"></div>
+<script>/*SCRIPT*/</script>

@@ -1,0 +1,73 @@
+; Load a preset and a bounded loop entirely on the guest. Reserve voice 3.
+.section PRAM
+ldi r12,0
+ldi r13,MODEL>>16
+wait_chime:
+ld r0,[r12],SAMPLES-MODEL
+ldi r1,51000
+cmp r0,r1
+jnc wait_chime
+ldi r0,0
+st r0,[r12],D3_SRC-MODEL
+st r0,[r12],D3_DST-MODEL
+st r0,[r12],SEQ-MODEL
+st r0,[r12],SEQ_H-MODEL
+ldi r0,16
+st r0,[r12],D3_SRC_H-MODEL
+ldi r0,48
+st r0,[r12],D3_DST_H-MODEL
+ldi r0,finish-score
+st r0,[r12],D3_LEN-MODEL
+ldi r0,64
+st r0,[r12],ACK0-MODEL
+ldi r0,5
+st r0,[r12],D3_CTRL-MODEL
+wait 64
+ldi r0,8
+st r0,[r12],SEQ_RESERVE-MODEL
+ldi r0,255
+st r0,[r12],MASTER-MODEL
+ldi r0,2047
+st r0,[r12],V0_SUSTAIN-MODEL
+ldi r0,3
+st r0,[r12],V0_WAVES-MODEL
+ldi r0,0
+st r0,[r12],V0_MIX-MODEL
+st r0,[r12],V0_ATTACK-MODEL
+st r0,[r12],V0_DECAY-MODEL
+st r0,[r12],V0_RELEASE-MODEL
+st r0,[r12],X_INDEX-MODEL
+ldi r0,63
+st r0,[r12],X_DATA-MODEL
+ldi r0,127
+st r0,[r12],PROGRAM_ID-MODEL
+ldi r0,4
+st r0,[r12],PROGRAM_CMD-MODEL
+ldi r0,1234
+st r0,[r12],V3_FREQ_A-MODEL
+ldi r1,60000
+go:
+ld r0,[r12],SAMPLES-MODEL
+cmp r0,r1
+jnc go
+ldi r0,1
+st r0,[r12],PLAY-MODEL
+halt
+.section DRAM
+score:
+.word 0,0,0x0105,127
+.word 0,0,0x0205,127
+.word 0,0,0x0206,180
+.word 0,0,4,512
+.word 0,0,7,2
+.word 0,0,0x0109,2000
+.word 0,0,0x0209,3000
+.word 0,0,0x0309,4000
+.word 1000,0,0x0409,5000
+.word 0,0,0x010a,0
+.word 1000,0,0x020a,0
+.word 0,0,0x030a,0
+.word 0,0,0x040a,0
+.word 100,0,8,0
+.word 0,0,0,0
+finish:

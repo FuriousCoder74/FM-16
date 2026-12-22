@@ -1,0 +1,53 @@
+# Local builds, packages and CMake configuration
+/build*/
+/out/
+/dist/
+/publish/
+/cmake-build-*/
+CMakeUserPresets.json
+/CMakeCache.txt
+/CMakeFiles/
+/Testing/
+/compile_commands.json
+
+# Host and editor settings
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.vs/
+*.user
+xcuserdata/
+*.xcuserstate
+*.swp
+
+# Python environments and caches
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Local media, captures and profiling
+*.[fF]32
+*.[fF][mM][sS][tT][aA][tT][eE]
+*.trace
+*.profraw
+*.profdata
+*.dSYM/
+/recordings/
+/captures/
+/saves/
+
+# Local configuration, signing material and notes
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.key
+*.pem
+/.local/
+/docs/Development_Handoff.md

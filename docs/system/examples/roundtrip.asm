@@ -1,0 +1,40 @@
+.section PRAM
+ldi r12,0
+ldi r13,242
+ldi r7,0xdead
+ldi r0,0
+st r0,[r12],D2_LEN_H-MODEL
+st r0,[r12],D2_SRC-MODEL
+st r0,[r12],D2_DST-MODEL
+ldi r0,8
+st r0,[r12],D2_LEN-MODEL
+ldi r2,16
+ldi r3,40
+call copy_words
+jnz finish
+ldi r0,8
+st r0,[r12],D2_DST-MODEL
+ldi r2,40
+ldi r3,16
+call copy_words
+jnz finish
+ldi r2,0
+ldi r3,16
+ld r7,[r2],14
+finish:
+int 1
+copy_words:
+st r2,[r12],D2_SRC_H-MODEL
+st r3,[r12],D2_DST_H-MODEL
+ldi r0,6
+st r0,[r12],D2_STATUS-MODEL
+ldi r0,32
+st r0,[r12],ACK0-MODEL
+ldi r0,5
+st r0,[r12],D2_CTRL-MODEL
+wait 32
+ld r0,[r12],D2_ERR-MODEL
+test r0,r0
+ret
+.section DRAM
+.word 1,2,3,0x600d

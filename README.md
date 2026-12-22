@@ -1,0 +1,37 @@
+# FM-16
+
+FM-16 is a fantasy computer with two Gemini-16 processors, a graphics chip called Prism and a four-voice synthesizer called Clover. Boot FuryOS, play a game or build a bootable disk of your own. The emulator, firmware, SDK and creative tools live here together.
+
+[Build guide](BUILDING.md) · [Programmer’s guide](docs/system/FM-16.pdf) · [SDK](docs/FurySDK.md) · [Contribute](CONTRIBUTING.md)
+
+| [Reef](demos/reef/README.md) | [Tidepool](docs/FurySDK.md) | [CloverTracker](docs/FuryStudio.md) |
+|:---:|:---:|:---:|
+| ![Sailing in Reef](docs/reef/wake.png) | ![Tidepool on Prism](docs/tidepool.png) | ![Native music tracker](docs/clovertracker-native.png) |
+
+## First boot on macOS
+
+Install the Xcode command line tools, CMake 3.20 or newer and Python 3.9 or newer. From a fresh checkout, run
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel 4
+ctest --preset release -j4
+open build/FM-16.app
+```
+
+Press **⌘O**, choose `build/Orbit.f32` and press **⌘R** to boot. Fly with **WASD** and hold **Space** over a star. To keep saves, copy the disk outside `build/` and enable writes when mounting the copy.
+
+The desktop apps use macOS frameworks. The C++20 core and [headless CLI](BUILDING.md#headless-development) build separately from the UI. Linux and Windows support is unverified.
+
+## Explore the machine
+
+- **Make a game.** Start with the [assembly examples](docs/system/examples/) or [FuryCC and FuryC++](docs/FuryCC.md). [Reef](demos/reef/README.md#build) has a separate asset build.
+- **Make art and music.** Open `build/FuryStudio.app` for [PrismPaint and CloverTracker](docs/FuryStudio.md), or boot their disks in FuryOS. [Listen to Firefly](docs/audio/firefly.wav).
+- **Play a text adventure.** Boot [Splashdown](docs/Splashdown.md) and explore its illustrated manual.
+- **Change the hardware.** Read the [specification](docs/FM-16_Hardware_and_Emulator_Specification.md), [register map](docs/Reference.md) and [design decisions](docs/Decisions.md).
+
+## Project status
+
+FM-16 is in early development. See the [roadmap](ROADMAP.md), [change log](CHANGELOG.md) and [known limits](BUILDING.md#verification-and-limits).
+
+Code is available under [MIT](LICENSE). Original documentation and creative assets are available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [licensing and credits](THIRD_PARTY_NOTICES.md) for attribution and exceptions.

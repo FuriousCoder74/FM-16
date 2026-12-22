@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "registers": {
+    "WAVES": 1,
+    "PAN": 86,
+    "ATTACK": 265,
+    "DECAY": 1103,
+    "SUSTAIN": 1690,
+    "RELEASE": 2205,
+    "FILTER": 116
+  }
+}

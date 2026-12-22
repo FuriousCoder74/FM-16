@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "source": "diagnostic.asm",
+  "test": {"ticks": 48000000, "registers": {"R6": 0, "R7": 24589}}
+}

@@ -1,0 +1,30 @@
+.section ROM
+ldi r12,256
+ldi r13,242
+ldi r4,0
+ldi r5,16
+ldi r3,0xabba
+st r3,[r4]
+ldi r1,4
+ldi r2,32
+ldi r6,32
+launch:
+st r5,[r12],2
+st r6,[r12],6
+ldi r0,8192
+st r0,[r12],8
+ldi r0,13
+st r0,[r12],12
+ldi r0,100
+st r0,[r12],8
+add r12,r2
+inc r6
+dec r1
+jnz launch
+send r3
+wait 8
+wait 16
+wait 32
+wait 64
+ldi r8,1
+halt

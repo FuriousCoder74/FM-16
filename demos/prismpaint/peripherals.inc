@@ -1,0 +1,239 @@
+; P prints the current canvas, including unsaved edits. Bank 17 is a
+; 640 x 800 page. A 2x2 ordered screen expands each 320 x 200 pixel.
+print_canvas:
+ldi r0,4
+call find_port
+jnz paint_link_error
+ldi r0,1
+st r0,[r6],12
+st r0,[r6],10
+ldi r0,2
+st r0,[r6],12
+ldi r2,0
+ldi r3,17
+ldi r0,0
+ldi r1,64000
+zero_page:
+st r0,[r2]
+inc r2
+inc r2
+cmp r2,r1
+jnz zero_page
+; Each palette entry maps to a pair of two-bit row patterns.
+ldi r2,colors
+ldi r3,16
+ldi r4,64000
+ldi r5,17
+palette_screen:
+ld r0,[r2]
+mov r1,r0
+ldi r8,11
+shr r1,r8
+mov r9,r0
+ldi r8,5
+shr r9,r8
+ldi r8,63
+and r9,r8
+add r1,r9
+ldi r8,31
+and r0,r8
+add r1,r0
+ldi r8,16
+add r1,r8
+ldi r8,5
+shr r1,r8
+add r1,r1
+ldi r8,threshold
+add r8,r1
+ldi r9,0
+lpm r0,[r8]
+st r0,[r4]
+inc r4
+inc r4
+inc r2
+inc r2
+jnz palette_screen
+ldi r2,paper
+ldi r4,16000
+print_row:
+ldi r9,80
+print_group:
+ldi r8,0
+push r9
+ldi r9,4
+four_pixels:
+add r8,r8
+add r8,r8
+ldb r0,[r2]
+inc r2
+add r0,r0
+ldi r1,64000
+add r0,r1
+ldi r1,17
+ld r0,[r0]
+or r8,r0
+dec r9
+jnz four_pixels
+pop r9
+stb r8,[r4]
+ldi r0,8
+shr r8,r0
+stb r8,[r4],80
+inc r4
+dec r9
+jnz print_group
+ldi r0,80
+add r4,r0
+ldi r0,colors
+cmp r2,r0
+jnz print_row
+ldi r0,0
+st r0,[r12],D2_SRC-MODEL
+st r0,[r12],D2_LEN_H-MODEL
+ldi r0,17
+st r0,[r12],D2_SRC_H-MODEL
+ldi r0,16
+add r0,r6
+st r0,[r12],D2_DST-MODEL
+st r7,[r12],D2_DST_H-MODEL
+ldi r0,64000
+st r0,[r12],D2_LEN-MODEL
+ldi r0,37
+st r0,[r12],D2_CTRL-MODEL
+print_busy:
+ld r0,[r12],KEY-MODEL
+ldi r1,27
+cmp r0,r1
+jz cancel_print
+ld r0,[r6]
+ldi r1,4
+cmp r0,r1
+jnz paint_link_error
+ld r0,[r12],D2_STATUS-MODEL
+ldi r1,1
+test r0,r1
+jnz print_busy
+ld r0,[r12],D2_ERR-MODEL
+test r0,r0
+jnz cancel_print
+ld r0,[r6],36
+ldi r1,64
+test r0,r1
+jnz print_busy
+ldi r0,3
+st r0,[r6],12
+ld r0,[r6],36
+ldi r1,32
+test r0,r1
+jz paint_link_error
+ldi r10,printed_text
+jmp panel
+cancel_print:
+ldi r0,2
+st r0,[r12],D2_CTRL-MODEL
+ldi r0,1
+st r0,[r6],12
+jmp paint_link_error
+threshold: .word 0x0303,0x0301,0x0201,0x0200,0
+
+; I imports gray8. Sample alternate columns and every fourth row.
+; Snapshot before writing the first pixel so Undo restores both resources.
+scan_canvas:
+call snapshot
+ldi r0,5
+call find_port
+jnz paint_link_error
+ldi r0,1
+st r0,[r6],12
+ldi r0,2
+st r0,[r6],12
+ldi r8,paper
+ldi r9,0
+scan_ready:
+ld r0,[r12],KEY-MODEL
+ldi r1,27
+cmp r0,r1
+jz cancel_scan
+ld r0,[r6]
+ldi r1,5
+cmp r0,r1
+jnz restore_scan
+ld r0,[r6],38
+test r0,r0
+jnz cancel_scan
+ld r0,[r6],8
+test r0,r0
+jz scan_ready
+ldi r0,14
+add r0,r6
+st r0,[r12],D2_SRC-MODEL
+st r7,[r12],D2_SRC_H-MODEL
+ldi r0,0
+st r0,[r12],D2_DST-MODEL
+st r0,[r12],D2_LEN_H-MODEL
+ldi r0,17
+st r0,[r12],D2_DST_H-MODEL
+ldi r0,640
+st r0,[r12],D2_LEN-MODEL
+ldi r0,32
+st r0,[r12],ACK0-MODEL
+ldi r0,13
+st r0,[r12],D2_CTRL-MODEL
+wait 32
+ld r0,[r12],D2_ERR-MODEL
+test r0,r0
+jnz restore_scan
+ldi r0,3
+test r9,r0
+jnz scan_next
+ldi r2,0
+ldi r3,17
+mov r4,r8
+ldi r5,16
+ldi r1,640
+sample_scan:
+ldb r0,[r2]
+stb r0,[r4]
+inc r4
+inc r2
+inc r2
+cmp r2,r1
+jnz sample_scan
+mov r8,r4
+scan_next:
+inc r9
+ldi r0,800
+cmp r9,r0
+jl scan_ready
+ldi r2,colors
+ldi r3,16
+ldi r4,0
+gray_palette:
+mov r0,r4
+ldi r1,3
+shr r0,r1
+mov r5,r0
+ldi r1,11
+shl r5,r1
+or r0,r5
+mov r5,r4
+ldi r1,2
+shr r5,r1
+ldi r1,5
+shl r5,r1
+or r0,r5
+st r0,[r2]
+inc r4
+inc r2
+inc r2
+jnz gray_palette
+jmp show
+cancel_scan:
+ldi r0,1
+st r0,[r6],12
+restore_scan:
+call restore_art
+paint_link_error:
+ldi r10,link_problem
+jmp panel
+.include "../furylink/probe.inc"

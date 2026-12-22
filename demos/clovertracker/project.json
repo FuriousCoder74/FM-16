@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "source": "main.asm",
+  "resources": [
+    {"kind": "raw", "name": "SONG.DAT", "path": "song.dat", "lba": 200},
+    {"kind": "raw", "name": "PANEL.IMG", "path": "panel.img", "lba": 204}
+  ]
+}

@@ -1,0 +1,580 @@
+{
+  "version": 3,
+  "bpm": 120,
+  "voices": [
+    {
+      "name": "Lantern",
+      "a": 1,
+      "b": 3,
+      "mix": 55,
+      "pan": 142,
+      "attack": 14,
+      "decay": 1650,
+      "sustain": 1220,
+      "release": 1200,
+      "filter": 166,
+      "drive": 0,
+      "gate": 98,
+      "mute": false,
+      "resonance": 83,
+      "crush": 0,
+      "hold": 0,
+      "fx": 1,
+      "paramA": 171,
+      "paramB": 116,
+      "wet": 64,
+      "extra": 64,
+      "pcm": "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",
+      "loop": true,
+      "pw_a": 128,
+      "pw_b": 128,
+      "gain_a": 255,
+      "gain_b": 255,
+      "tune_a": 4096,
+      "tune_b": 4096,
+      "synth": 0,
+      "filter_mode": 1,
+      "f_attack": 0,
+      "f_decay": 0,
+      "f_sustain": 2047,
+      "f_release": 0,
+      "f_depth": 0,
+      "lfo_wave": 0,
+      "lfo_target": 0,
+      "lfo_rate": 0,
+      "lfo_depth": 0,
+      "fx_words": 8192,
+      "loopStart": 700,
+      "loopEnd": 2100
+    },
+    {
+      "name": "Ember bass",
+      "a": 3,
+      "b": 2,
+      "mix": 48,
+      "pan": 115,
+      "attack": 38,
+      "decay": 1800,
+      "sustain": 1600,
+      "release": 700,
+      "filter": 44,
+      "drive": 3,
+      "gate": 96,
+      "mute": false,
+      "resonance": 70,
+      "crush": 0,
+      "hold": 0,
+      "fx": 4,
+      "paramA": 21,
+      "paramB": 193,
+      "wet": 93,
+      "extra": 65,
+      "pcm": "",
+      "loop": false,
+      "pw_a": 92,
+      "pw_b": 128,
+      "gain_a": 255,
+      "gain_b": 175,
+      "tune_a": 4096,
+      "tune_b": 2048,
+      "synth": 4,
+      "filter_mode": 5,
+      "f_attack": 32,
+      "f_decay": 1800,
+      "f_sustain": 240,
+      "f_release": 450,
+      "f_depth": 130,
+      "lfo_wave": 1,
+      "lfo_target": 3,
+      "lfo_rate": 100,
+      "lfo_depth": 21,
+      "fx_words": 0,
+      "loopStart": 0,
+      "loopEnd": 0
+    },
+    {
+      "name": "Flutter",
+      "a": 3,
+      "b": 3,
+      "mix": 60,
+      "pan": 63,
+      "attack": 68,
+      "decay": 1890,
+      "sustain": 830,
+      "release": 2300,
+      "filter": 103,
+      "drive": 0,
+      "gate": 53,
+      "mute": false,
+      "resonance": 50,
+      "crush": 0,
+      "hold": 0,
+      "fx": 3,
+      "paramA": 37,
+      "paramB": 98,
+      "wet": 103,
+      "extra": 64,
+      "pcm": "",
+      "loop": false,
+      "pw_a": 87,
+      "pw_b": 141,
+      "gain_a": 255,
+      "gain_b": 141,
+      "tune_a": 4096,
+      "tune_b": 4124,
+      "synth": 0,
+      "filter_mode": 1,
+      "f_attack": 0,
+      "f_decay": 0,
+      "f_sustain": 2047,
+      "f_release": 0,
+      "f_depth": 0,
+      "lfo_wave": 0,
+      "lfo_target": 2,
+      "lfo_rate": 360,
+      "lfo_depth": 55,
+      "fx_words": 0,
+      "loopStart": 0,
+      "loopEnd": 0
+    },
+    {
+      "name": "Spark",
+      "a": 4,
+      "b": 4,
+      "mix": 0,
+      "pan": 180,
+      "attack": 5,
+      "decay": 560,
+      "sustain": 0,
+      "release": 300,
+      "filter": 100,
+      "drive": 0,
+      "gate": 24,
+      "mute": false,
+      "resonance": 0,
+      "crush": 0,
+      "hold": 0,
+      "fx": 2,
+      "paramA": 149,
+      "paramB": 155,
+      "wet": 80,
+      "extra": 83,
+      "pcm": "",
+      "loop": false,
+      "pw_a": 128,
+      "pw_b": 128,
+      "gain_a": 255,
+      "gain_b": 255,
+      "tune_a": 4096,
+      "tune_b": 4096,
+      "synth": 0,
+      "filter_mode": 3,
+      "f_attack": 0,
+      "f_decay": 0,
+      "f_sustain": 2047,
+      "f_release": 0,
+      "f_depth": 0,
+      "lfo_wave": 0,
+      "lfo_target": 0,
+      "lfo_rate": 0,
+      "lfo_depth": 0,
+      "fx_words": 0,
+      "loopStart": 0,
+      "loopEnd": 0
+    }
+  ],
+  "patterns": [
+    [
+      [
+        64,
+        33,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        60,
+        60
+      ],
+      [
+        67,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        45,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        69,
+        0,
+        64,
+        60
+      ],
+      [
+        0,
+        33,
+        0,
+        0
+      ],
+      [
+        72,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ],
+      [
+        0,
+        45,
+        60,
+        0
+      ],
+      [
+        71,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        33,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        69,
+        0,
+        64,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ]
+    ],
+    [
+      [
+        65,
+        29,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        60,
+        60
+      ],
+      [
+        69,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        41,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        72,
+        0,
+        65,
+        60
+      ],
+      [
+        0,
+        29,
+        0,
+        0
+      ],
+      [
+        76,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ],
+      [
+        0,
+        41,
+        60,
+        0
+      ],
+      [
+        72,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        29,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        69,
+        0,
+        65,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ]
+    ],
+    [
+      [
+        67,
+        36,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        64,
+        60
+      ],
+      [
+        64,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        48,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        62,
+        0,
+        67,
+        60
+      ],
+      [
+        0,
+        36,
+        0,
+        0
+      ],
+      [
+        60,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ],
+      [
+        0,
+        48,
+        64,
+        0
+      ],
+      [
+        64,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        36,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        67,
+        0,
+        67,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ]
+    ],
+    [
+      [
+        71,
+        31,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        62,
+        60
+      ],
+      [
+        74,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        43,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        67,
+        0,
+        67,
+        60
+      ],
+      [
+        0,
+        31,
+        0,
+        0
+      ],
+      [
+        69,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ],
+      [
+        0,
+        43,
+        62,
+        0
+      ],
+      [
+        67,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        31,
+        0,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        62,
+        0,
+        67,
+        60
+      ],
+      [
+        0,
+        0,
+        0,
+        60
+      ]
+    ]
+  ]
+}
