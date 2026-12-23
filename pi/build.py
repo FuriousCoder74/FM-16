@@ -176,6 +176,22 @@ def stage(binary, disks):
     for disk in disks:
         shutil.copyfile(disk, home / "Disks" / disk.name)
     shutil.copyfile(PI / "boot" / "README.txt", card / "FM16-README.txt")
+    # Determinism suite for "selftest = quick|full": the suite, the bare test
+    # programs, test-only disks and the recorded inputs it names.
+    tests = home / "Selftest"
+    tests.mkdir()
+    shutil.copyfile(PI / "tests" / "determinism.suite", tests / "determinism.suite")
+    for line in (PI / "tests" / "determinism.suite").read_text().splitlines():
+        fields = line.split("#", 1)[0].split()
+        if not fields:
+            continue
+        for name in (fields[1], fields[2], fields[4]):
+            if name.endswith(".bin") and name != "furyos.bin":
+                shutil.copyfile(HOST / name, tests / name)
+            elif name.endswith(".f32") and not (home / "Disks" / name).exists():
+                shutil.copyfile(HOST / name, tests / name)  # test-only disks
+            elif name.endswith(".events"):
+                shutil.copyfile(ROOT / name, tests / Path(name).name)
     for doc in ["system/FM-16.pdf", "Splashdown.md", "FuryStudio.md", "FurySDK.md", "peripherals.md"]:
         src = ROOT / "docs" / doc
         if src.exists():

@@ -42,7 +42,7 @@ The Windows and macOS emulators share the C++20 core and [headless CLI](BUILDING
 
 ## Raspberry Pi
 
-FM-16 OS boots a Raspberry Pi 5, 4 or 3 from a microSD card straight into FM-16, with every disk in an on-screen library. On macOS run
+FM-16 OS boots a 64-bit Raspberry Pi from a microSD card straight to the FuryOS READY prompt, with every disk one keystroke away in an on-screen library. It is verified on a Raspberry Pi 5 at full speed; the Pi 4 and Pi 3 are tested only in QEMU (see [Supported boards](pi/README.md#supported-boards)). On macOS run
 
 ```sh
 brew install zig mtools

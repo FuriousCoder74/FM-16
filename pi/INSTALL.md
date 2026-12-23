@@ -6,7 +6,8 @@ This guide builds the FM-16 OS image on a Mac and writes it to a microSD card fo
 
 - A Mac with the [desktop prerequisites](../BUILDING.md#build-and-launch-on-macos) installed.
 - A microSD card of 2 GB or more. **Writing the image erases everything on it.**
-- A Raspberry Pi 3, 4 or 5 (a Pi 5 is recommended), an HDMI display and a USB keyboard. A mouse and a gamepad are optional.
+- A 64-bit Raspberry Pi: a Pi 5 (verified on hardware, full speed), Pi 4 or Pi 3 (tested only in QEMU). See [Supported boards](README.md#supported-boards).
+- An HDMI display and a USB keyboard. A mouse and a gamepad are optional.
 
 ## 1. Build the image
 
@@ -54,7 +55,7 @@ diskutil eject /dev/disk4
 ## 3. Boot the Pi
 
 1. Put the card in the Pi. Connect HDMI (on a Pi 4 or 5, use the port next to the power jack) and a USB keyboard.
-2. Power it on. The disk library appears after a few seconds. Pick a disk with the arrow keys and press **Enter**.
+2. Power it on. After a few seconds FM-16 shows the FuryOS READY prompt. Press **Ctrl+O** (or the **Menu** key, or **Guide** on a gamepad) for the disk library, pick a disk with the arrow keys and press **Enter**.
 3. To leave a program, press **Ctrl+Q**, or open the menu and choose **Quit to disk library**. Its progress is saved first.
 4. To turn the Pi off, open the menu (**Menu** key, or **Guide** or **Start+Select** on a gamepad) and choose **Shut down**, or press the power button on a Pi 5. This makes sure saves are written before power is cut.
 
@@ -72,4 +73,5 @@ Put the card back in your Mac and it shows up as a drive named **FM16**:
 - **The screen stays on "FM-16 OS starting".** FM-16 OS has no display. Power off, put the card in your Mac, and check `FM16/Logs/fm16.log` for `video:` and `no display found`, and `kernel.log` for `vc4` errors. Try the other HDMI port, or set `video_mode = 1280x720` in `fm16.txt`.
 - **"The emulator keeps failing" appears.** The emulator crashed five times in a minute. `FM16/Logs/fm16.log` and `kernel-after-failure.log` show why.
 - **No sound.** Set `audio = hdmi`, `audio = headphones` or `audio = usb` in `fm16.txt`. **Settings** in the menu shows which output is in use.
-- **Programs run slowly.** Set `show_speed = yes` to see the real speed. A Pi 5 is recommended. A Pi 4 may run heavier programs below full speed.
+- **Programs run slowly.** Set `show_speed = yes` to see the real speed. A Pi 5 runs at full speed. A Pi 4 may run heavier programs below full speed.
+- **"NOT SAVED" appears, or a Save failed screen.** The card rejected a write. FM-16 OS keeps your progress in memory and retries. Choose **Retry save**, or shut down and check the card on a computer. `FM16/Logs/fm16.log` names the error. Replace cards that keep failing.

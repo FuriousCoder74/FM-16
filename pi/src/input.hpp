@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include "held.hpp"
+#include <set>
 #include <string>
 #include <vector>
 
@@ -39,9 +41,15 @@ private:
         std::uint16_t padKeys = 0, published = 0xffff;
         double absX = 0, absY = 0;
         unsigned mouseButtons = 0;
+        int id = 0;           // stable key into held, unlike a reusable fd
+        bool dropped = false; // the kernel dropped events; resync at the next report
     };
-    int notify = -1;
+    int notify = -1, nextId = 1;
     std::map<std::string, Device> devices;
+    HeldInputs held;
+    void connect(const InputSink &sink);
+    void resync(Device &d, const InputSink &sink);
+    void forget(Device &d, const InputSink &sink);
     void scan();
     void add(const std::string &path);
     void read(Device &d, const InputSink &sink);

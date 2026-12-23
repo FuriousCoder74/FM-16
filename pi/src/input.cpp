@@ -88,6 +88,7 @@ void Inputs::add(const std::string &path) {
         return;
     }
     if (d.gamepad) d.padIndex = freePad();
+    d.id = nextId++;
     // Keep keys away from the Linux console while FM-16 runs.
     if (d.keyboard || d.gamepad) ioctl(fd, EVIOCGRAB, 1);
     log("input: %s \"%s\"%s%s%s%s%s", path.c_str(), name, d.keyboard ? " keyboard" : "",
@@ -113,11 +114,57 @@ void Inputs::poll(const InputSink &sink, int timeoutMs) {
         read(it->second, sink);
         if (it->second.fd < 0) {
             log("input: %s removed", it->first.c_str());
-            if (it->second.padIndex >= 0 && sink.pad) sink.pad(it->second.padIndex, 0);
+            forget(it->second, sink);
             it = devices.erase(it);
         } else {
             ++it;
         }
+    }
+}
+
+// Release everything an unplugged device was holding.
+void Inputs::forget(Device &d, const InputSink &sink) {
+    connect(sink);
+    if (int n = held.forget(d.id)) log("input: released %d held keys and buttons", n);
+    if (d.padIndex >= 0 && sink.pad) sink.pad(d.padIndex, 0);
+    d.padKeys = 0;
+}
+
+void Inputs::connect(const InputSink &sink) {
+    held.key = sink.key;
+    held.buttons = sink.buttons;
+}
+
+// After SYN_DROPPED, ask the kernel what is really held and reconcile.
+void Inputs::resync(Device &d, const InputSink &sink) {
+    unsigned long state[KEY_MAX / longBits + 1]{};
+    if (ioctl(d.fd, EVIOCGKEY(sizeof state), state) < 0) return;
+    log("input: %s dropped events; resynchronizing", d.name.c_str());
+    std::set<int> down;
+    for (int code = 1; code < BTN_MISC; ++code)
+        if (test(state, code)) down.insert(code);
+    unsigned buttons = 0;
+    if (test(state, BTN_LEFT) || test(state, BTN_TOUCH)) buttons |= 1;
+    if (test(state, BTN_RIGHT)) buttons |= 2;
+    if (test(state, BTN_MIDDLE)) buttons |= 4;
+    d.mouseButtons = buttons;
+    connect(sink);
+    held.sync(d.id, down, buttons);
+    if (d.gamepad) {
+        std::uint16_t pad = 0;
+        const std::pair<int, std::uint16_t> map[] = {
+            {BTN_SOUTH, A}, {BTN_EAST, B}, {BTN_WEST, X}, {BTN_NORTH, Y}, {BTN_START, Start},
+            {BTN_SELECT, Select}, {BTN_MODE, Guide}, {BTN_DPAD_UP, Up}, {BTN_DPAD_DOWN, Down},
+            {BTN_DPAD_LEFT, Left}, {BTN_DPAD_RIGHT, Right}, {BTN_TRIGGER, A}, {BTN_THUMB, B}};
+        for (auto [code, bit] : map)
+            if (test(state, code)) pad |= bit;
+        d.padKeys = pad;
+        input_absinfo info{};
+        if (!ioctl(d.fd, EVIOCGABS(ABS_X), &info)) d.stickX = info.value;
+        if (!ioctl(d.fd, EVIOCGABS(ABS_Y), &info)) d.stickY = info.value;
+        if (!ioctl(d.fd, EVIOCGABS(ABS_HAT0X), &info)) d.hatX = info.value;
+        if (!ioctl(d.fd, EVIOCGABS(ABS_HAT0Y), &info)) d.hatY = info.value;
+        publishPad(d, sink);
     }
 }
 
@@ -154,6 +201,18 @@ void Inputs::read(Device &d, const InputSink &sink) {
         bool padChanged = false;
         for (size_t i = 0; i < size_t(n) / sizeof(input_event); ++i) {
             auto &e = events[i];
+            if (e.type == EV_SYN && e.code == SYN_DROPPED) {
+                d.dropped = true;
+                continue;
+            }
+            if (d.dropped) {
+                // Discard up to and including the next report, then resync.
+                if (e.type == EV_SYN && e.code == SYN_REPORT) {
+                    d.dropped = false;
+                    resync(d, sink);
+                }
+                continue;
+            }
             if (e.type == EV_KEY) {
                 if (e.value == 2) continue; // FM-16 generates its own key repeat
                 bool down = e.value == 1;
@@ -185,10 +244,14 @@ void Inputs::read(Device &d, const InputSink &sink) {
                     e.code == BTN_TOUCH) {
                     unsigned bit = e.code == BTN_RIGHT ? 2 : e.code == BTN_MIDDLE ? 4 : 1;
                     d.mouseButtons = down ? d.mouseButtons | bit : d.mouseButtons & ~bit;
-                    if (sink.buttons) sink.buttons(d.mouseButtons);
+                    connect(sink);
+                    held.setButtons(d.id, d.mouseButtons);
                     continue;
                 }
-                if (sink.key && e.code < BTN_MISC) sink.key(e.code, down);
+                if (e.code < BTN_MISC) {
+                    connect(sink);
+                    held.press(d.id, e.code, down);
+                }
             } else if (e.type == EV_REL && d.mouse) {
                 if (e.code == REL_X && sink.motion) sink.motion(e.value, 0);
                 if (e.code == REL_Y && sink.motion) sink.motion(0, e.value);

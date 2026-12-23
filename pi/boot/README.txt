@@ -2,11 +2,13 @@ FM-16 OS for Raspberry Pi
 =========================
 
 This card boots a Raspberry Pi straight into the FM-16 fantasy computer.
-It runs Raspberry Pi 5, 500, 4, 400, 3, 3+ and Zero 2 W (64-bit models).
-A Raspberry Pi 5 is recommended for full speed.
+It needs a 64-bit Raspberry Pi (Pi 5, 500, 4, 400, 3, 3+ or Zero 2 W).
+Verified on a Raspberry Pi 5 at full speed; the Pi 4 and Pi 3 have been
+tested only in an emulator. The 32-bit Pi 1, Pi 2, Zero and Zero W can't run it.
 
 Connect HDMI, a USB keyboard (and a mouse or gamepad if you like), then power on.
-The disk library appears. Pick a disk with the arrow keys and press Enter.
+FM-16 starts at the FuryOS READY prompt. Press Ctrl+O for the disk library,
+pick a disk with the arrow keys and press Enter.
 
 Keys
 ----

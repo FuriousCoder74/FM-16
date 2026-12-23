@@ -2,6 +2,12 @@
 
   python3 pi/qemu.py                      # boot, wait for the library, screenshot
   python3 pi/qemu.py --keys "down*8 ret" --wait 30 --shots 3
+  python3 pi/qemu.py --keys "hold:a:20000 pause:2 unplug pause:3 shot plug"
+
+Key steps: a QEMU key name ("ctrl-o", "down*3" repeats), "pause:S" waits,
+"move:DX,DY" and "click" drive the mouse, "shot" takes a screenshot,
+"hold:KEY:MS" presses a key and releases it after MS milliseconds, and
+"unplug" / "plug" remove and re-attach the USB keyboard.
 
 QEMU has no vc4 display or Pi audio, so this exercises the kernel, init, module
 loading, the SD card, the fbdev display path, USB keyboard input and the emulator.
@@ -75,7 +81,7 @@ def main():
         "qemu-system-aarch64", "-M", "raspi3b", "-m", "1G", "-smp", "4",
         "-kernel", CARD / "kernel8.img", "-dtb", CARD / "bcm2710-rpi-3-b.dtb",
         "-initrd", CARD / "fm16os.cpio.gz", "-append", cmdline,
-        "-drive", f"file={sd},if=sd,format=raw", "-device", "usb-kbd", "-device", "usb-mouse",
+        "-drive", f"file={sd},if=sd,format=raw", "-device", "usb-kbd,id=kbd", "-device", "usb-mouse",
         "-display", "none", "-serial", f"file:{work / 'serial.log'}",
         "-monitor", f"unix:{sock},server,nowait"])
     try:
@@ -97,6 +103,18 @@ def main():
             if token == "shot":  # screenshot now
                 n += 1
                 shot(sock, work / f"shot{n}.png")
+                continue
+            if token.startswith("hold:"):  # hold:KEY:MS; the release comes MS later
+                _, key, ms = token.split(":")
+                monitor(sock, f"sendkey {key} {ms}")
+                continue
+            if token == "unplug":
+                monitor(sock, "device_del kbd")
+                time.sleep(0.5)
+                continue
+            if token == "plug":
+                monitor(sock, "device_add usb-kbd,id=kbd")
+                time.sleep(1)
                 continue
             if token.startswith("click"):
                 monitor(sock, "mouse_button 1")
@@ -124,4 +142,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:  # stopped by a caller; QEMU was already told to quit
+        sys.exit(130)

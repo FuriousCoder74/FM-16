@@ -9,11 +9,14 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <fstream>
+#include <mutex>
 #include <sys/stat.h>
 #include <unistd.h>
 
 namespace pi {
 namespace {
+// The saver, audio and display threads log too.
+std::mutex logLock;
 FILE *logFile;
 std::string early; // lines logged before the boot partition was mounted
 
@@ -31,11 +34,17 @@ std::string lower(std::string s) {
 } // namespace
 
 void openLog(const char *path) {
+    std::lock_guard g(logLock);
     if (logFile) fclose(logFile);
     logFile = fopen(path, "a");
-    if (logFile && !early.empty()) {
-        fputs(early.c_str(), logFile);
+    if (logFile && !early.empty()) fputs(early.c_str(), logFile);
+    if (logFile) {
         fflush(logFile);
+        fsync(fileno(logFile));
+        // A new file's directory entry on vfat (and a rotation's rename) only
+        // reaches the card with a file-system-wide sync. Without it, lines
+        // fdatasynced later are unreachable after a pulled power cable.
+        sync();
     }
     early.clear();
 }
@@ -49,6 +58,7 @@ void log(const char *format, ...) {
     fprintf(stderr, "fm16: %s\n", line);
     char stamped[1100];
     snprintf(stamped, sizeof stamped, "[%9.3f] %s\n", now(), line);
+    std::lock_guard g(logLock);
     if (logFile) {
         // Few lines per session; make each one survive a pulled power cable.
         fputs(stamped, logFile);

@@ -1,14 +1,23 @@
 # FM-16 OS for Raspberry Pi
 
-FM-16 OS turns a Raspberry Pi into a dedicated FM-16. It boots from a microSD card straight into the emulator, with a disk library of every FM-16 program on the card. There is no desktop, shell or package manager.
+FM-16 OS turns a Raspberry Pi into a dedicated FM-16. It boots from a microSD card straight to the FuryOS READY prompt, and a keystroke brings up a library of every FM-16 program on the card. There is no desktop, shell or package manager.
 
-| Model | Status |
-|---|---|
-| Raspberry Pi 5, 500, CM5 | Recommended. |
-| Raspberry Pi 4, 400, CM4 | Boots and runs. Heavier programs may run below full speed. Enable **show_speed** to check. |
-| Raspberry Pi 3, 3+, Zero 2 W | Boots and runs, well below full speed. |
+## Supported boards
 
-32-bit-only boards (Pi 1, Pi 2, Zero, Zero W) are not supported.
+FM-16 OS is a 64-bit (AArch64) system. It needs a Raspberry Pi with a 64-bit Arm CPU. It does not support every Raspberry Pi ever made: the 32-bit-only Pi 1, Pi 2 (v1.1), Zero and Zero W cannot run it.
+
+Each level below includes the ones before it. "QEMU" means verified only in QEMU's emulated Pi model, not on that physical board.
+
+| Board | Boots | Runs games | Full emulated speed | Fully tested and supported |
+|---|---|---|---|---|
+| Raspberry Pi 5 | Yes, on hardware | Yes, on hardware | Yes, on hardware | Not yet: gamepads untested |
+| Raspberry Pi 500, CM5 | Expected (same SoC as Pi 5) | Expected | Expected | No |
+| Raspberry Pi 4, 400, CM4 | QEMU only | QEMU only | Unlikely for heavier programs | No |
+| Raspberry Pi 3, 3+, Zero 2 W | QEMU only | QEMU only | No | No |
+
+Verified on a physical Raspberry Pi 5: boot over HDMI, the disk library, running programs at full emulated speed, and sound. Not yet verified on any physical board: USB gamepads, the 3.5 mm jack, USB audio and the Pi 5 power button. "Fully tested and supported" means every row of the hardware checklist below has passed on that board.
+
+Hardware checklist for promoting a board: boots to READY over HDMI; Orbit, Splashdown and Reef run with `show_speed = yes` at 100%; sound over HDMI, 3.5 mm (where present) and USB; keyboard, mouse and a USB gamepad; hot-unplugging each without stuck input; progress kept after shutdown from the menu; and `selftest = quick` matching the desktop (see [Determinism](#determinism)).
 
 ## Flash a card
 
@@ -26,41 +35,41 @@ diskutil eject /dev/diskN
 
 ## Use
 
-The disk library appears after about five seconds. Choose a disk and press **Return**. Library disks run from working copies in `FM16/Saves`, so progress persists and the originals in `FM16/Disks` stay untouched. Press **R** in the library to erase a disk's progress.
+FM-16 starts at the FuryOS READY prompt with no disk, as the desktop apps do. Press **Ctrl+O** (or the **Menu** key, or **Guide** on a gamepad) to open the disk library, choose a disk and press **Return**. Library disks run from working copies in `FM16/Saves`, so progress persists and the originals in `FM16/Disks` stay untouched. Press **R** in the library to erase a disk's progress. Set `autoboot = library` in `fm16.txt` to start in the library instead, or `autoboot = Orbit.f32` to start a disk.
 
 | Input | Action |
 |---|---|
+| Ctrl+O | Disk library. The running program keeps its state until you pick another disk; Esc returns to it |
 | Ctrl+Q | Quit the program: save its disk, unmount it and return to the disk library |
-| Ctrl+O | Disk library, leaving the program running until you pick another disk (Esc returns to it) |
 | Menu key, gamepad Guide, or Start+Select | FM-16 menu: quit to disk library, swap disk, reboot, unmount, blank disk, pause, FuryLink hardware, settings, restart, shut down |
 | Ctrl+R / Ctrl+E / Ctrl+N / Ctrl+P | Reboot FM-16, unmount, new blank disk, pause (as on Windows) |
 | Ctrl+Alt+Del | Restart the Raspberry Pi |
 | Pi 5 power button | Save and power off |
 
-Gamepads map to FM-16 joysticks 1 and 2. The D-pad and left stick steer, and the bottom, right, left and top face buttons are A, B, X and Y. Xbox, PlayStation, Switch Pro and generic USB HID pads are supported. Bluetooth is not.
+Gamepads map to FM-16 joysticks 1 and 2. The D-pad and left stick steer, and the bottom, right, left and top face buttons are A, B, X and Y. Xbox, PlayStation, Switch Pro and generic USB HID pads are supported. Bluetooth is not. Unplugging a keyboard, mouse or gamepad releases everything it was holding, so no key, button or joystick direction stays stuck in the guest.
 
-Shut down from the menu before unplugging. As a safeguard, FM-16 OS also writes changed disk blocks to the card about two seconds after the guest stops writing.
+Put your own 32 MiB FuryDisks in `FM16/Disks`. Edit `FM16/fm16.txt` to choose the start-up behavior, audio output (HDMI, 3.5 mm or USB), volume, scaling, video mode and mouse speed. When something fails, `FM16/Logs` holds the start-up log, the emulator log and the kernel log.
 
-Put your own 32 MiB FuryDisks in `FM16/Disks`. Edit `FM16/fm16.txt` to choose the start-up disk, audio output (HDMI, 3.5 mm or USB), volume, scaling, video mode and mouse speed. When something fails, `FM16/Logs` holds the start-up log, the emulator log and the kernel log.
+### Saving
+
+FM-16 OS writes changed 4 KiB blocks of the disk to the card in the background, about two seconds after the guest stops writing, and fsyncs them. A save counts as done only once the write and fsync succeed.
+
+If the card rejects a save, FM-16 OS keeps the changes in memory, shows **NOT SAVED** in the corner and retries with backoff (2 s, doubling to a minute). Quitting, swapping or unmounting the disk, restarting and shutting down all try to save first. If that fails, a **Save failed** screen offers to retry, to go back with the changes still in memory, or to continue without saving. It never claims success: after a failed final save the shutdown screen says **PROGRESS NOT SAVED** instead of **IT IS NOW SAFE TO UNPLUG**. Pressing the power button again on the Save failed screen powers off without the changes.
+
+`test_fail_saves = N` in `fm16.txt` makes the next N saves fail after writing part of the data, to try this out.
 
 ## How it works
 
 The Raspberry Pi firmware loads the Raspberry Pi Foundation's Linux kernel (`kernel8.img` on Pi 3 and 4, `kernel_2712.img` on Pi 5) and an initramfs containing a single static program, `fm16os`. Nothing else runs.
 
-- **init** (`src/init.cpp`) runs as PID 1. It mounts `/proc`, `/sys` and `/dev` and loads the 32 kernel modules for display, sound and gamepads (resolved by `tools/modules.py`). It then finds the FAT partition holding `FM16/` and supervises the emulator. It handles power-off, restart and Ctrl+Alt+Del, and restarts the emulator if it fails.
+- **init** (`src/init.cpp`) runs as PID 1. It mounts `/proc`, `/sys` and `/dev` and loads the 34 kernel modules for display, sound, gamepads and the HDMI I²C buses (resolved by `tools/modules.py`). It then finds the FAT partition holding `FM16/` and supervises the emulator. It handles power-off, restart and Ctrl+Alt+Del, and restarts the emulator if it fails.
 - **Display driver** (`src/display.cpp`) uses DRM/KMS ioctls directly. The 640×400 RGB565 image is placed on a vc4 hardware overlay plane, so the display controller scales it to the TV with no CPU cost. The driver falls back to software scaling, then to Linux fbdev.
 - **Audio driver** (`src/audio.cpp`) programs ALSA PCM devices through raw ioctls. It resamples Clover's 22,050 Hz stereo to the device rate with a drift-correcting resampler. For vc4 HDMI it encodes IEC 60958 subframes itself, because that hardware accepts nothing else.
-- **Input driver** (`src/input.cpp`) reads evdev keyboards, mice, touch panels and gamepads. It hotplugs them through inotify and grabs them so the Linux console never sees the keys. Key codes match the Windows and macOS frontends (`src/keymap.hpp`).
+- **Input driver** (`src/input.cpp`) reads evdev keyboards, mice, touch panels and gamepads. It hotplugs them through inotify and grabs them so the Linux console never sees the keys. `src/held.hpp` tracks what each device holds and reports the union across devices. It releases a device's keys and buttons when the device disappears, and resynchronizes with the kernel after `SYN_DROPPED`. Key codes match the Windows and macOS frontends (`src/keymap.hpp`).
+- **Saver** (`src/saver.hpp`) persists the mounted disk on a worker thread. All state shared with the emulator thread is behind one mutex, and saves are tracked by generation: submitted, persisted, failed.
 - **Emulator** (`src/main.cpp`) shares the C++ core with the desktop apps and mirrors the Windows frontend: the same restart, mount, FuryLink and sampler behavior. Menus use the FuryOS ROM font (`tools/font.py` reads it from `firmware/resources.py`).
 
-The core is compiled for AArch64 Linux with zig and musl. `selftest = yes` in `fm16.txt` hashes the full machine state after running every disk for three seconds. Compare the result with the desktop reference:
-
-```sh
-c++ -O2 -std=c++20 -Ibuild -Icore -Ipi/src pi/tools/selftest.cpp build/libmachine.a -o build-pi/selftest
-(cd build-pi/card/FM16/Disks && ../../../selftest ../../../../build/furyos.bin $(ls *.f32 | sort -f))
-```
-
-All 17 disks and the diskless boot match the macOS build exactly.
+The core is compiled for AArch64 Linux with zig and musl.
 
 ## Build
 
@@ -75,22 +84,51 @@ The script builds the host tools, ROM and disks with the release preset, fetches
 
 The image includes the 13 desktop release disks, Firefly and Undertow (FuryStudio songs as CloverTracker disks), Benchmark and Reef. Build Reef first with LLVM Clang 21.1.8 as described in [Reef's README](../demos/reef/README.md#build), or run `CLANG=/path/to/clang python3 pi/build.py --reef`. Without `build/Reef.f32` the image omits Reef and says so.
 
+## Tests
+
+`ctest --preset release` includes two host tests for FM-16 OS:
+
+- `pi_saver` (`tests/saver.cpp`) drives the saver with simulated SD card failures: errors at open, mid-write (a torn save) and at fsync; repeated failures then recovery; a vanished file; and snapshots queued behind a failing write. It checks that nothing is reported saved until it is, and that a retry rewrites every changed block. It also passes under ThreadSanitizer: `c++ -std=c++20 -fsanitize=thread -Ipi/src pi/tests/saver.cpp -o build-pi/saver_tsan && build-pi/saver_tsan`.
+- `pi_input` (`tests/held.cpp`) checks that unplugging, resynchronizing or sharing a key across devices never leaves a key or button held.
+
+### Determinism
+
+`tests/determinism.suite` lists 38 scenarios (16 in the quick tier). Each one hashes the complete machine state (CPUs, memory, pipes, DMA, video, Clover, FuryLink and, for writable disks, the disk image) and every audio sample at regular checkpoints. Together they cover:
+
+- multicore pipe messaging and blocking,
+- four simultaneous DMA channels under CPU bus contention,
+- Prism LUT, shape and blitter work,
+- raster interrupts and frame boundaries,
+- FuryLink devices, Clover playback and effects,
+- disk writes,
+- Reef's recorded play, including its full campaign,
+- every library disk under a reproducible generated player.
+
+```sh
+python3 pi/tools/determinism.py --against origin/main           # this core against an older one
+python3 pi/tools/determinism.py --tier quick --qemu             # the Pi image in QEMU against the desktop
+python3 pi/tools/determinism.py --log /Volumes/FM16/FM16/Logs/fm16.log   # a real Pi against the desktop
+python3 pi/tools/determinism.py --x86_64                        # arm64 against x86_64 (Rosetta)
+```
+
+On a Pi, `selftest = quick` (or `full`) in `fm16.txt` runs the same suite at start-up and logs the same lines to `FM16/Logs/fm16.log`. The script reports the first checkpoint where any scenario differs.
+
 ## Test in QEMU
 
 QEMU's Raspberry Pi 3 model runs the real image: kernel, init, modules, SD card, fbdev display, USB keyboard and mouse, and the emulator. It has no vc4 display or Pi audio, so those drivers need real hardware.
 
 ```sh
-python3 pi/qemu.py --fresh                                   # boot to the library, screenshot
-python3 pi/qemu.py --fresh --keys "down*8 ret" --wait 40     # launch Orbit
-python3 pi/qemu.py --fresh --set autoboot=none --keys "h i shot compose shot"
+python3 pi/qemu.py --fresh                                        # boot to READY, screenshot
+python3 pi/qemu.py --fresh --keys "ctrl-o down*10 ret" --wait 40  # launch Orbit from the library
+python3 pi/qemu.py --fresh --set log_keys=yes --keys "hold:a:20000 pause:2 unplug pause:3 shot"
+python3 pi/qemu.py --fresh --set autoboot=Orbit.f32 --set test_fail_saves=1000 --keys "..."
 ```
 
 Screenshots and the card image go to `build-pi/qemu/`. Read the card's logs with `mtype -i build-pi/qemu/sd.img@@4M ::/FM16/Logs/fm16.log`. QEMU emulates the CPU in software, so its speed meter says nothing about real hardware.
 
 ## Limits
 
-- Not yet run on physical hardware. QEMU verified boot, storage, saves, input, menus, shutdown and bit-exact emulation on the Pi 3 and Pi 4 models. The vc4 display path, HDMI/3.5 mm/USB audio, gamepads and Pi 5 boot need a real board.
-- Emulation is single-threaded and cycle-accurate. This port made the shared core 1.3–1.5× faster with bit-identical results. On an Apple M4 Pro, Splashdown went from 3.9× to 5.2× real time and Orbit from 4.3× to 5.7×. From typical single-core ratios, expect roughly 1.2–1.8× on a Pi 5 and below 1× for heavy programs on a Pi 4.
+- Emulation is single-threaded and cycle-accurate. This port made the shared core 1.3–1.5× faster with bit-identical results (see [Determinism](#determinism)). A Raspberry Pi 5 runs programs at full emulated speed. On a Pi 4, heavier programs are expected to run below full speed.
 - FuryStudio's native Mac editors are not included. PrismPaint and CloverTracker run as FuryOS disks instead.
 - FuryLink camera and scanner have no image source, as on Windows. The sampler hears a 440 Hz tone.
 - There is no real-time clock, networking or Bluetooth.

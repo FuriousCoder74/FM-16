@@ -1,0 +1,5 @@
+# Joystick sweeps for tests/display.asm (Orbit drawn from ROM): right+fire, then idle.
+0 joy 0 24
+800000 joy 0 0
+1200000 joy 0 5
+1800000 joy 0 0

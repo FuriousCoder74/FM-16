@@ -8,9 +8,11 @@
 #include "host.hpp"
 #include "input.hpp"
 #include "keymap.hpp"
+#include "saver.hpp"
 #include "selftest.hpp"
 #include "ui.hpp"
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <condition_variable>
 #include <csignal>
@@ -91,56 +93,76 @@ private:
     }
 };
 
-// Writes guest disk changes back to the SD card in the background, sector
-// blocks only, so a save never stalls the emulator for a full 32 MiB copy.
-class Saver {
+// Disk images on the FAT boot partition. Runs on the saver's worker thread.
+class CardStorage final : public Storage {
 public:
-    ~Saver() { wait(); }
-    void begin(const std::string &path, const std::vector<Byte> &image) {
-        wait();
-        std::lock_guard g(lock);
-        target = path;
-        saved = image;
+    // test_fail_saves = N makes the next N writes fail after writing part of
+    // the data, like an SD card that errors mid-save.
+    std::atomic<int> failNext{0};
+
+    bool update(const std::string &path, const Image &image,
+                const std::vector<std::pair<size_t, size_t>> &ranges, std::string &error) override {
+        int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
+        if (fd < 0) return fail(error, "open");
+        bool inject = takeFailure();
+        for (size_t i = 0; i < ranges.size(); ++i) {
+            auto [at, size] = ranges[i];
+            if (inject && i == ranges.size() / 2) {
+                close(fd);
+                error = "simulated SD card write failure (test_fail_saves)";
+                return false;
+            }
+            size_t done = 0;
+            while (done < size) {
+                auto n = pwrite(fd, &image[at + done], size - done, off_t(at + done));
+                if (n < 0 && errno == EINTR) continue;
+                if (n <= 0) {
+                    fail(error, "write");
+                    close(fd);
+                    return false;
+                }
+                done += size_t(n);
+            }
+        }
+        if (inject) {
+            close(fd);
+            error = "simulated SD card write failure (test_fail_saves)";
+            return false;
+        }
+        if (fsync(fd)) {
+            fail(error, "fsync");
+            close(fd);
+            return false;
+        }
+        if (close(fd)) return fail(error, "close");
+        return true;
     }
-    void save(const std::vector<Byte> &image) {
-        wait();
-        std::lock_guard g(lock);
-        if (target.empty()) return;
-        auto copy = image;
-        busy = std::thread([this, copy = std::move(copy)] { write(copy); });
+
+    bool replace(const std::string &path, const Image &image, std::string &error) override {
+        if (takeFailure()) {
+            error = "simulated SD card write failure (test_fail_saves)";
+            return false;
+        }
+        errno = 0;
+        if (publish(path, image, true)) return true;
+        return fail(error, "replace");
     }
-    void wait() {
-        if (busy.joinable()) busy.join();
+
+    bool matches(const std::string &path, size_t size) override {
+        struct stat st{};
+        return !stat(path.c_str(), &st) && S_ISREG(st.st_mode) && size_t(st.st_size) == size;
     }
-    bool failed = false;
 
 private:
-    std::mutex lock;
-    std::string target;
-    std::vector<Byte> saved;
-    std::thread busy;
-    void write(const std::vector<Byte> &image) {
-        int fd = open(target.c_str(), O_WRONLY | O_CLOEXEC);
-        if (fd < 0 || saved.size() != image.size()) {
-            failed = !publish(target, image, true);
-            if (fd >= 0) close(fd);
-            if (!failed) saved = image;
-            return;
+    bool takeFailure() {
+        int n = failNext.load();
+        while (n > 0 && !failNext.compare_exchange_weak(n, n - 1)) {
         }
-        constexpr size_t block = 4096;
-        size_t written = 0;
-        bool ok = true;
-        for (size_t at = 0; at < image.size(); at += block) {
-            size_t n = std::min(block, image.size() - at);
-            if (!std::memcmp(&image[at], &saved[at], n)) continue;
-            ok &= pwrite(fd, &image[at], n, off_t(at)) == ssize_t(n);
-            written += n;
-        }
-        ok &= !fsync(fd);
-        close(fd);
-        failed = !ok;
-        if (ok) saved = image;
-        log("saved %zu KiB to %s%s", written / 1024, target.c_str(), ok ? "" : " (FAILED)");
+        return n > 0;
+    }
+    static bool fail(std::string &error, const char *step) {
+        error = std::string(step) + ": " + (errno ? std::strerror(errno) : "failed");
+        return false;
     }
 };
 
@@ -156,13 +178,21 @@ private:
     std::unique_ptr<Presenter> presenter;
     Audio audio;
     Inputs inputs;
-    Saver saver;
+    CardStorage storage;
+    Saver saver{storage, [](const std::string &line) { log("%s", line.c_str()); }};
     std::vector<std::uint16_t> canvas = std::vector<std::uint16_t>(screenW * screenH);
 
     std::string mountedPath, mountedName;
     bool paused = false, quitting = false;
     int exitCode = PowerOff;
     double dirtySince = 0;
+    // A failed save stays pending: retried with backoff, shown on screen, and
+    // blocks anything that would drop the disk until it succeeds or the user
+    // explicitly discards the changes.
+    bool saveFailureShown = false;
+    double retryAt = 0, retryDelay = 2;
+    std::function<void()> afterSave;
+    std::string afterSaveLabel;
 
     // Input state
     bool ctrl = false, alt = false;
@@ -175,13 +205,14 @@ private:
     bool pointerChanged = false, keypadJoystick = false, showSpeed = false, logKeys = false;
 
     // Menus
-    enum class Screen { None, Main, Library, Ports, Settings, Confirm } screen = Screen::None;
+    enum class Screen { None, Main, Library, Ports, Settings, Confirm, SaveFailed } screen = Screen::None;
     Menu menu;
     std::vector<std::string> libraryPaths;
     std::function<void()> confirmed;
     Screen confirmReturn = Screen::None;
     std::string notice;
     double noticeUntil = 0;
+    bool bootHint = false; // "Ctrl+O: disk library" until the first key or button
 
     // Speed meter
     double meterStart = 0;
@@ -189,16 +220,20 @@ private:
 
     void restart();
     bool flush(bool wait);
+    void whenSaved(const std::string &label, std::function<void()> action);
+    void showSaveFailed();
+    void watchSaves(double t);
+    bool saveFailed() const { return !mountedPath.empty() && saver.status().failed; }
     bool mountDisk(const std::string &path, bool writable);
-    void eject();
+    void ejectNow();
     void launch(const std::string &path);
     void quitToLibrary();
     void blankDisk();
     void runFrame();
     void compose();
-    void say(const std::string &text) {
+    void say(const std::string &text, double seconds = 3) {
         notice = upper(text);
-        noticeUntil = now() + 3;
+        noticeUntil = now() + seconds;
     }
 
     void onKey(int code, bool down);
@@ -239,37 +274,96 @@ void App::restart() {
     audio.clear();
 }
 
+// Hand the disk to the saver. With wait, block until it is written and
+// report whether everything the guest wrote is now on the card. A failed
+// earlier attempt is retried even if the guest has not written since.
 bool App::flush(bool wait) {
+    if (mountedPath.empty() || !saver.tracking()) return true;
     auto &disk = machine->disk;
-    if (!disk.dirty || mountedPath.empty()) return true;
-    saver.save(disk.image);
-    disk.dirty = false;
-    dirtySince = 0;
-    if (wait) saver.wait();
-    return !saver.failed;
+    if (disk.dirty || saver.status().failed) {
+        saver.submit(disk.image);
+        disk.dirty = false;
+        dirtySince = 0;
+    }
+    if (!wait) return true;
+    saver.wait();
+    return saver.status().clean();
 }
 
+// Run an action that closes or replaces the mounted disk only once its
+// changes are safely on the card. Otherwise ask the user what to do.
+void App::whenSaved(const std::string &label, std::function<void()> action) {
+    if (flush(true)) {
+        action();
+        return;
+    }
+    afterSave = std::move(action);
+    afterSaveLabel = label;
+    showSaveFailed();
+}
+
+void App::showSaveFailed() {
+    if (screen == Screen::None) releaseGuest();
+    screen = Screen::SaveFailed;
+    auto st = saver.status();
+    log("save of %s failed before \"%s\": %s", mountedPath.c_str(), afterSaveLabel.c_str(), st.error.c_str());
+    menu = Menu{};
+    menu.title = "SAVE FAILED";
+    auto detail = st.error.substr(0, 56);
+    menu.message = upper("sd card: " + detail);
+    menu.items = {"RETRY SAVE", "GO BACK (CHANGES KEPT IN MEMORY)", upper(afterSaveLabel + " without saving")};
+    menu.footer = "ENTER SELECT   ESC BACK";
+}
+
+// Retry failed saves in the background, with backoff, and say when they recover.
+void App::watchSaves(double t) {
+    if (mountedPath.empty()) return;
+    auto st = saver.status();
+    if (st.failed && !st.busy) {
+        if (!saveFailureShown) {
+            saveFailureShown = true;
+            retryDelay = 2;
+            retryAt = t + retryDelay;
+            say("sd card write failed; retrying");
+        } else if (t >= retryAt && !machine->disk.busy) {
+            flush(false);
+            retryDelay = std::min(retryDelay * 2, 60.0);
+            retryAt = t + retryDelay;
+        }
+    } else if (saveFailureShown && st.clean() && !machine->disk.dirty) {
+        saveFailureShown = false;
+        log("save recovered");
+        say("saved");
+    }
+}
+
+// Mount without saving the previous disk: callers go through whenSaved.
 bool App::mountDisk(const std::string &path, bool writable) {
-    flush(true);
     auto image = readFile(path, diskBytes);
     if (image.size() != diskBytes) {
         say("cannot read " + path.substr(path.rfind('/') + 1));
         return false;
     }
-    saver.begin(writable ? path : "", image);
-    if (!machine->mount(std::move(image), writable)) return false;
+    auto baseline = writable ? image : Image{};
+    if (!machine->mount(std::move(image), writable)) {
+        say("cannot mount " + path.substr(path.rfind('/') + 1));
+        return false;
+    }
+    saver.begin(writable ? path : "", baseline);
+    saveFailureShown = false;
     mountedPath = writable ? path : "";
     mountedName = path.substr(path.rfind('/') + 1);
     log("mounted %s %s", path.c_str(), writable ? "writable" : "read-only");
     return true;
 }
 
-void App::eject() {
-    flush(true);
+// Drop the disk without saving: callers go through whenSaved, or mean to discard.
+void App::ejectNow() {
     machine->eject();
     mountedPath.clear();
     mountedName.clear();
     saver.begin("", {});
+    saveFailureShown = false;
 }
 
 // Library disks start from pristine copies in Disks/. Saves go to a working
@@ -288,7 +382,7 @@ void App::launch(const std::string &path) {
             }
         }
     }
-    if (path.empty()) eject();
+    if (path.empty()) ejectNow();
     else if (!mountDisk(target, writable)) return;
     restart();
     paused = false;
@@ -297,29 +391,35 @@ void App::launch(const std::string &path) {
 // Save and close the running program, then pick another disk. FuryOS restarts
 // with no disk behind the library, so Esc there leaves a clean machine.
 void App::quitToLibrary() {
-    auto left = mountedName;
-    if (!flush(true)) say("save failed; see fm16/logs");
-    eject();
-    restart();
-    paused = false;
-    if (!left.empty()) log("quit %s to library", left.c_str());
-    open(Screen::Library);
-    // Keep the cursor on the disk just closed.
-    for (size_t i = 0; i < libraryPaths.size(); ++i)
-        if (!left.empty() && libraryPaths[i].size() > left.size() &&
-            libraryPaths[i].compare(libraryPaths[i].size() - left.size() - 1, std::string::npos, "/" + left) == 0)
-            menu.selected = int(i);
+    whenSaved("quit", [this] {
+        auto left = mountedName;
+        ejectNow();
+        restart();
+        paused = false;
+        if (!left.empty()) log("quit %s to library", left.c_str());
+        open(Screen::Library);
+        // Keep the cursor on the disk just closed.
+        for (size_t i = 0; i < libraryPaths.size(); ++i) {
+            auto &path = libraryPaths[i];
+            if (!left.empty() && path.size() > left.size() &&
+                path.compare(path.size() - left.size() - 1, std::string::npos, "/" + left) == 0)
+                menu.selected = int(i);
+        }
+    });
 }
 
 void App::blankDisk() {
-    for (int n = 1; n < 1000; ++n) {
-        auto path = std::string(savesDir) + "/Blank" + std::to_string(n) + ".f32";
-        if (exists(path)) continue;
-        std::vector<Byte> image(diskBytes);
-        std::copy_n(emptyDiskPrefix, sizeof emptyDiskPrefix, image.begin());
-        if (publish(path, image, false) && mountDisk(path, true)) say("mounted Blank" + std::to_string(n));
-        return;
-    }
+    whenSaved("new blank disk", [this] {
+        for (int n = 1; n < 1000; ++n) {
+            auto path = std::string(savesDir) + "/Blank" + std::to_string(n) + ".f32";
+            if (exists(path)) continue;
+            std::vector<Byte> image(diskBytes);
+            std::copy_n(emptyDiskPrefix, sizeof emptyDiskPrefix, image.begin());
+            if (publish(path, image, false) && mountDisk(path, true)) say("mounted Blank" + std::to_string(n));
+            else say("cannot create Blank" + std::to_string(n));
+            return;
+        }
+    });
 }
 
 // One 60 Hz frame. Samplers hear a 440 Hz tone, as on Windows.
@@ -366,24 +466,20 @@ void App::releaseGuest() {
 }
 
 bool App::shortcut(int code) {
-    if (code == KEY_POWER) {
-        shutdown(PowerOff);
-        return true;
-    }
     if (code == KEY_COMPOSE || code == KEY_MENU) {
         open(Screen::Main);
         return true;
     }
     if (ctrl && alt && code == KEY_DELETE) {
-        confirm("restart the raspberry pi?", [this] { shutdown(Reboot); });
+        confirm("restart the raspberry pi?", [this] { whenSaved("restart", [this] { shutdown(Reboot); }); });
         return true;
     }
     if (!ctrl) return false;
     switch (code) {
     case KEY_O: open(Screen::Library); return true;
     case KEY_Q: quitToLibrary(); return true;
-    case KEY_R: flush(true); restart(); paused = false; say("rebooted"); return true;
-    case KEY_E: eject(); say("disk unmounted"); return true;
+    case KEY_R: flush(false); restart(); paused = false; say("rebooted"); return true;
+    case KEY_E: whenSaved("unmount", [this] { ejectNow(); say("disk unmounted"); }); return true;
     case KEY_N: blankDisk(); return true;
     case KEY_P: paused = !paused; say(paused ? "paused" : "running"); return true;
     }
@@ -396,6 +492,19 @@ void App::onKey(int code, bool down) {
     if (code == KEY_LEFTALT || code == KEY_RIGHTALT) alt = down;
     // A shortcut's release belongs to the host even if a menu opened meanwhile.
     if (!down && eaten.erase(code)) return;
+    if (down) bootHint = false;
+    if (down && code == KEY_POWER) {
+        // The power button works from any screen. Pressed again on the save
+        // failure screen, it powers off without the unsaved changes.
+        if (screen == Screen::SaveFailed) {
+            log("power button: shutting down with unsaved changes");
+            shutdown(PowerOff);
+        } else {
+            whenSaved("shut down", [this] { shutdown(PowerOff); });
+        }
+        eaten[code] = true;
+        return;
+    }
     if (screen != Screen::None) {
         if (down) menuKey(code);
         return;
@@ -428,6 +537,7 @@ void App::onPad(int pad, std::uint16_t bits) {
     auto before = pads[pad];
     pads[pad] = bits;
     auto pressed = bits & ~before;
+    if (pressed) bootHint = false;
     bool menuChord = (pressed & Guide) || ((bits & (Start | Select)) == (Start | Select) &&
                                            (pressed & (Start | Select)));
     if (screen != Screen::None) {
@@ -468,7 +578,8 @@ void App::open(Screen s) {
                       "restart raspberry pi",
                       "shut down"};
         menu.footer = "enter select   esc back";
-        menu.message = mountedName.empty() ? "no disk" : "disk: " + mountedName;
+        menu.message = mountedName.empty() ? "no disk"
+                       : "disk: " + mountedName + (saveFailed() ? "  (not saved)" : "");
         break;
     case Screen::Library: {
         menu.title = "disk library";
@@ -519,6 +630,7 @@ void App::open(Screen s) {
         break;
     }
     case Screen::Confirm:
+    case Screen::SaveFailed:
         break;
     }
     for (auto &item : menu.items) item = upper(item);
@@ -555,7 +667,7 @@ void App::menuKey(int code) {
             auto save = std::string(savesDir) + path.substr(path.rfind('/'));
             if (!exists(save)) break;
             confirm("erase saved progress for " + path.substr(path.rfind('/') + 1) + "?", [this, save] {
-                if (save == mountedPath) eject();
+                if (save == mountedPath) ejectNow(); // erasing: nothing to keep
                 unlink(save.c_str());
                 sync();
                 say("save erased");
@@ -569,7 +681,10 @@ void App::menuKey(int code) {
         }
         break;
     case KEY_ESC: case KEY_BACKSPACE:
-        if (screen == Screen::Main) open(Screen::None);
+        if (screen == Screen::Main || screen == Screen::SaveFailed) {
+            afterSave = nullptr;
+            open(Screen::None);
+        }
         else if (screen == Screen::Confirm) open(confirmReturn == Screen::None ? Screen::None : confirmReturn);
         else open(Screen::Main);
         break;
@@ -584,21 +699,30 @@ void App::choose(int index, int direction) {
         case 0: open(Screen::None); break;
         case 1: quitToLibrary(); break;
         case 2: open(Screen::Library); break;
-        case 3: flush(true); restart(); paused = false; open(Screen::None); say("rebooted"); break;
-        case 4: eject(); open(Screen::None); say("disk unmounted"); break;
-        case 5: blankDisk(); open(Screen::None); break;
+        case 3: flush(false); restart(); paused = false; open(Screen::None); say("rebooted"); break;
+        case 4:
+            open(Screen::None);
+            whenSaved("unmount", [this] { ejectNow(); say("disk unmounted"); });
+            break;
+        case 5: open(Screen::None); blankDisk(); break;
         case 6: paused = !paused; open(Screen::None); break;
         case 7: open(Screen::Ports); break;
         case 8: open(Screen::Settings); break;
-        case 9: confirm("restart the raspberry pi?", [this] { shutdown(Reboot); }); break;
-        case 10: confirm("shut down fm-16?", [this] { shutdown(PowerOff); }); break;
+        case 9:
+            confirm("restart the raspberry pi?", [this] { whenSaved("restart", [this] { shutdown(Reboot); }); });
+            break;
+        case 10:
+            confirm("shut down fm-16?", [this] { whenSaved("shut down", [this] { shutdown(PowerOff); }); });
+            break;
         }
         break;
     case Screen::Library:
         if (direction || index >= int(libraryPaths.size())) return;
-        launch(libraryPaths[index]);
-        open(Screen::None);
-        say(libraryPaths[index].empty() ? "furyos ready" : "loading " + mountedName);
+        whenSaved("load another disk", [this, path = libraryPaths[index]] {
+            launch(path);
+            open(Screen::None);
+            say(path.empty() ? "furyos ready" : "loading " + mountedName);
+        });
         break;
     case Screen::Ports: {
         Word id = deviceAt(*machine, index);
@@ -643,6 +767,21 @@ void App::choose(int index, int direction) {
         }
         break;
     }
+    case Screen::SaveFailed: {
+        if (direction) return;
+        auto action = std::move(afterSave);
+        auto label = afterSaveLabel;
+        afterSave = nullptr;
+        open(Screen::None);
+        if (index == 0 && action) {
+            whenSaved(label, std::move(action)); // shows this screen again if it fails
+            if (screen == Screen::None) say("saved");
+        } else if (index == 2 && action) {
+            log("user chose to %s without saving %s", label.c_str(), mountedPath.c_str());
+            action();
+        }
+        break;
+    }
     case Screen::None:
         break;
     }
@@ -661,6 +800,18 @@ void App::compose() {
         c.fill(screenW - Canvas::width(s) - 8, 0, Canvas::width(s) + 8, 14, color::navy);
         c.text(screenW - Canvas::width(s) - 4, 4, s, speed >= 98 ? color::sky : color::amber);
     }
+    if (saveFailed()) {
+        std::string s = "NOT SAVED";
+        int y = showSpeed ? 14 : 0;
+        c.fill(screenW - Canvas::width(s) - 8, y, Canvas::width(s) + 8, 14, color::navy);
+        c.text(screenW - Canvas::width(s) - 4, y + 4, s, color::amber);
+    }
+    if (bootHint && screen == Screen::None && now() >= noticeUntil) {
+        std::string hint = "PRESS CTRL-O FOR THE DISK LIBRARY"; // the ROM font has no +
+        int w = Canvas::width(hint) + 16;
+        c.fill((screenW - w) / 2, screenH - 22, w, 16, color::navy);
+        c.text((screenW - w) / 2 + 8, screenH - 18, hint, color::sky);
+    }
     if (!notice.empty() && now() < noticeUntil) {
         int w = Canvas::width(notice) + 16;
         c.fill((screenW - w) / 2, screenH - 22, w, 16, color::navy);
@@ -674,6 +825,7 @@ int App::run(bool haveBoot) {
     showSpeed = settings.flag("show_speed", false);
     keypadJoystick = settings.flag("keypad_joystick", false);
     logKeys = settings.flag("log_keys", false);
+    storage.failNext = int(settings.number("test_fail_saves", 0));
 
     rom = readFile(std::string(homeDir) + "/furyos.bin", 32768); // optional override
     if (rom.empty()) rom = readFile("/fm16/furyos.bin", 32768);
@@ -681,12 +833,33 @@ int App::run(bool haveBoot) {
         log("cannot load the FuryOS ROM");
         return Failure;
     }
-    if (settings.flag("selftest", false)) {
-        // Same lines as pi/tools/selftest.cpp prints on a desktop for these files.
-        log("%s", selftestLine("(none)", selftestHash(rom, {})).c_str());
-        for (auto &name : listDir(disksDir, ".f32"))
-            log("%s", selftestLine(name, selftestHash(rom, readFile(std::string(disksDir) + "/" + name,
-                                                                     diskBytes))).c_str());
+    // Determinism suite (pi/tests/determinism.suite): the same lines as
+    // pi/tools/selftest.cpp prints on a desktop. "yes" means quick.
+    if (auto tier = settings.text("selftest", "no"); tier == "yes" || tier == "quick" || tier == "full") {
+        if (tier == "yes") tier = "quick";
+        auto selftestDir = std::string(homeDir) + "/Selftest";
+        auto load = [&](const std::string &name) -> std::vector<Byte> {
+            if (name == "furyos.bin") return rom;
+            auto base = name.substr(name.rfind('/') + 1);
+            for (auto dir : {selftestDir, std::string(disksDir)}) {
+                auto bytes = readFile(dir + "/" + base, 64 * 1024 * 1024);
+                if (!bytes.empty()) return bytes;
+            }
+            return {};
+        };
+        try {
+            auto text = readFile(selftestDir + "/determinism.suite", 1 << 20);
+            auto suite = parseSuite(std::string(text.begin(), text.end()));
+            log("selftest: %s tier", tier.c_str());
+            for (auto &s : suite) {
+                if (tier == "quick" && s.tier != "quick") continue;
+                double started = now();
+                for (auto &c : runScenario(s, load)) log("%s", selftestLine(s.name, c).c_str());
+                log("selftest %s took %.1f s", s.name.c_str(), now() - started);
+            }
+        } catch (const std::exception &e) {
+            log("selftest failed: %s", e.what());
+        }
         log("selftest done");
     }
     // Run every core at full speed; the emulator needs it more than the power saving.
@@ -714,12 +887,15 @@ int App::run(bool haveBoot) {
     restart();
 
     if (!haveBoot) say("no fm16 folder on the sd card");
-    auto autoboot = settings.text("autoboot", "library");
-    if (autoboot == "library") open(Screen::Library);
-    else if (autoboot != "none") {
-        auto path = std::string(disksDir) + "/" + autoboot;
-        if (exists(path)) launch(path);
-        else open(Screen::Library);
+    // Like the desktop apps, start at the FuryOS READY prompt with no disk.
+    auto autoboot = settings.text("autoboot", "none");
+    if (autoboot == "library") {
+        open(Screen::Library);
+    } else if (autoboot != "none" && exists(std::string(disksDir) + "/" + autoboot)) {
+        launch(std::string(disksDir) + "/" + autoboot);
+    } else {
+        if (autoboot != "none") log("autoboot disk %s not found", autoboot.c_str());
+        bootHint = haveBoot;
     }
 
     InputSink sink;
@@ -786,20 +962,36 @@ int App::run(bool haveBoot) {
         } else if (machine->disk.busy) {
             dirtySince = 0;
         }
+        watchSaves(t);
         compose();
         presenter->submit(canvas.data());
     }
     log("shutting down");
-    flush(true);
+    // Interactive shutdowns already saved or chose to discard. A signal from
+    // init (or a discard) still gets a few more attempts.
+    bool saved = false;
+    for (int attempt = 0; attempt < 3 && !(saved = flush(true)); ++attempt) sleep(1);
+    if (!saved) log("shutting down with unsaved changes to %s: %s", mountedPath.c_str(),
+                    saver.status().error.c_str());
     presenter.reset();
     audio.stop();
     inputs.release();
-    // Leave a goodbye frame up while init powers off.
+    // Leave a goodbye frame up while init powers off. Only claim it is safe
+    // when every change reached the card.
     std::fill(canvas.begin(), canvas.end(), color::navy);
     Canvas c{canvas.data()};
-    auto bye = std::string(exitCode == Reboot ? "RESTARTING" : "IT IS NOW SAFE TO UNPLUG");
-    c.text((screenW - Canvas::width(bye, 2)) / 2, 190, bye, color::amber, 2);
+    auto center = [&](const std::string &text, int y, std::uint16_t color, int scale) {
+        c.text((screenW - Canvas::width(text, scale)) / 2, y, text, color, scale);
+    };
+    if (saved) {
+        center(exitCode == Reboot ? "RESTARTING" : "IT IS NOW SAFE TO UNPLUG", 190, color::amber, 2);
+    } else {
+        center("PROGRESS NOT SAVED", 170, color::amber, 2);
+        center(upper("the sd card could not save " + mountedName), 200, color::paper, 1);
+        center("SEE FM16/LOGS/FM16.LOG ON THE CARD", 216, color::paper, 1);
+    }
     display->present(canvas.data());
+    if (!saved) sleep(10); // leave time to read it before the power goes
     return exitCode;
 }
 

@@ -243,3 +243,13 @@ target_link_libraries(imaging_checks PRIVATE machine)
 add_dependencies(imaging_checks furyos FuryCamera FuryScan)
 add_test(NAME furylink_imaging COMMAND imaging_checks)
 add_test(NAME capture_export COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/capture.py)
+# FM-16 OS (pi/): disk persistence under simulated SD card failures.
+find_package(Threads REQUIRED)
+add_executable(pi_saver_checks pi/tests/saver.cpp)
+target_include_directories(pi_saver_checks PRIVATE pi/src)
+target_link_libraries(pi_saver_checks PRIVATE Threads::Threads)
+add_test(NAME pi_saver COMMAND pi_saver_checks)
+# FM-16 OS: keys and buttons are released when an input device disappears.
+add_executable(pi_input_checks pi/tests/held.cpp)
+target_include_directories(pi_input_checks PRIVATE pi/src)
+add_test(NAME pi_input COMMAND pi_input_checks)
