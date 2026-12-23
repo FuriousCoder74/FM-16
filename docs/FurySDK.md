@@ -12,6 +12,8 @@ Mount the image using **Disk → Mount FuryDisk…** in the Mac app and restart.
 
 | Disk | What to look for |
 |---|---|
+| `build/Prism3D.f32` | [Beyond the Horizon](../demos/prism3d/README.md) demonstrates the [Prism3D library](../sdk/prism3d/README.md), perspective grids and LUT effects. |
+| `build/LOWVIS.f32` | [LOW VISIBILITY](../demos/low_visibility/README.md) uses the same library for first-person combat and exploration. Build separately and mount a writable copy to save. |
 | `build/Splashdown.f32` | [Splashdown](Splashdown.md) with a native Version 5 interpreter, four saves and a zoomable manual. |
 | `build/Diagnostics.f32` | [Guest hardware report](diagnostics.png). Core 0 returns to READY. Type `RUN` to repeat. Core 0 R7 is 0x600D on success or 0xDEAD on failure. R6 bits 0–3 indicate tested loopbacks and bit 8 indicates a skipped slot. |
 | `build/benchmark/disk.f32` | [FuryBenchmark results](benchmark.png). Six elapsed intervals measured with the Clover sample counter. Results appear above the next prompt. |
