@@ -59,6 +59,8 @@ The last command is Mac-only. The bundle includes the ROM. The Orbit, CloverTrac
 
 The compiler test is enabled when Clang can emit MSP430 LLVM IR. See [FuryCC](docs/FuryCC.md). [Reef](demos/reef/README.md#build) is a separate build that also requires Pillow and NumPy. It is absent from the default disk set.
 
+[PRISM — Beyond the Horizon](demos/prism3d/README.md) builds with the emulator. [LOW VISIBILITY](demos/low_visibility/README.md) uses Python 3.10+ and a Clang with MSP430 LLVM IR support. Run `python3 demos/low_visibility/build.py` and `python3 demos/low_visibility/checks.py`. On Windows use `python` and set `CLANG` to the path to clang.exe. If you built Reef with the Windows helper, you can reuse `build\llvm\bin\clang.exe`. Both GitHub Actions builds include the two disks.
+
 ## First boot and controls
 
 After building, choose **Disk → Mount FuryDisk…** (⌘O) and select a `.f32` image from `build/`. The Disk menu shows the mounted filename. For saves, first copy the image outside `build/`, then mount that copy with **Allow guest writes to this image** enabled. Press **⌘R** to boot and **⌘E** to unmount.

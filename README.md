@@ -40,6 +40,15 @@ Press **⌘O**, choose `build/Orbit.f32` and press **⌘R** to boot. Fly with **
 
 The Windows and macOS emulators share the C++20 core and [headless CLI](BUILDING.md#headless-development). Native FuryStudio is macOS-only. Linux support is unverified.
 
+## Two ways to see Prism3D
+
+| [PRISM — Beyond the Horizon](demos/prism3d/README.md) | [LOW VISIBILITY](demos/low_visibility/README.md) |
+|:---:|:---:|
+| ![Orbital station in the Prism3D demo](demos/prism3d/orbital.png) | ![Patrol in the fog](demos/low_visibility/preview.png) |
+| Watch eight scenes with a Clover score. Use the arrow keys to change scenes. | Drive through eight sectors, follow radio signals and choose between two playable endings. |
+
+Both demos use the [native Prism3D library](sdk/prism3d/README.md). The standard build produces `Prism3D.f32`. [Build LOWVIS.f32 separately](demos/low_visibility/README.md#build-and-boot) or download both disks from the [GitHub Actions artifacts](https://github.com/FuriousCoder74/FM-16/actions) for a successful build.
+
 ## Explore the machine
 
 - **Make a game.** Start with the [assembly examples](docs/system/examples/) or [FuryCC and FuryC++](docs/FuryCC.md). [Reef](demos/reef/README.md#build) has a separate asset build.
