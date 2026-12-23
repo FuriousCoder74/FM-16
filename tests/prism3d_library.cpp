@@ -5,14 +5,14 @@
 #include <iostream>
 #include <map>
 #include <numbers>
-#include <regex>
+#include <stdexcept>
 using namespace fm;
 #define CHECK(x) do { if (!(x)) throw std::runtime_error(std::to_string(__LINE__)+" failed " #x); } while(0)
+namespace {
 Machine guest;
 std::map<std::string, int> labels;
-auto &cpu=guest.cpu[0];
-auto &r=cpu.r;
 void call(const std::string &name) {
+    auto &cpu=guest.cpu[0];
     cpu.pc=labels.at("P3D_"+name);
     cpu.stack(TOP-4);
     write(&guest.mem[TOP-4],0xfffe);
@@ -29,6 +29,7 @@ void put(int offset, std::initializer_list<int> values) {
 }
 int get(int offset) { return int16_t(read(&guest.mem[RAM+offset])); }
 void arithmetic() {
+    auto &r=guest.cpu[0].r;
     for(int i=0;i<65536;i+=31) {
         double a=(i>>6)*std::numbers::pi/512;
         r[0]=i;
@@ -75,6 +76,7 @@ void arithmetic() {
     CHECK(r[0]==1);
 }
 void geometry() {
+    auto &r=guest.cpu[0].r;
     put(0,{1,160,100});
     r[0]=16;
     r[1]=-8;
@@ -132,21 +134,40 @@ void tables() {
         CHECK(expected==light[i] && mean[i]==(s+d+1)/2);
     }
 }
-int main() {
+// The builder writes one quoted symbol and decimal address per line.
+void loadSymbols() {
     std::ifstream map("prism3d/symbols.json");
-    std::regex entry("\"(P3D_\\w+)\": (\\d+)");
+    CHECK(map.is_open());
     std::string line;
-    std::smatch match;
-    while(getline(map,line))
-        if(std::regex_search(line,match,entry)) labels[match[1]]=std::stoi(match[2]);
+    while (std::getline(map,line)) {
+        auto begin=line.find("\"P3D_");
+        if (begin==std::string::npos) continue;
+        auto end=line.find("\":",++begin);
+        CHECK(end!=std::string::npos);
+        labels.emplace(line.substr(begin,end-begin),std::stoi(line.substr(end+2)));
+    }
+    CHECK(!labels.empty());
+}
+} // namespace
+
+int main() try {
+    std::cerr<<"Prism3D: loading symbols and program\n";
+    loadSymbols();
+    auto &r=guest.cpu[0].r;
     auto exe=file("prism3d/BOOT.EXE");
     CHECK(exe.size()>512 && exe.size()<=127*512);
     std::copy(exe.begin()+512,exe.end(),guest.mem.begin());
     write(&guest.mem[65534],HALT<<10);
     r[10]=0;
     r[11]=16;
+    std::cerr<<"Prism3D: arithmetic\n";
     arithmetic();
+    std::cerr<<"Prism3D: geometry\n";
     geometry();
+    std::cerr<<"Prism3D: tables\n";
     tables();
     std::cout<<"Prism3D native arithmetic, geometry, raster and both LUTs passed\n";
+} catch (const std::exception &e) {
+    std::cerr<<e.what()<<'\n';
+    return 1;
 }
