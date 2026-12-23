@@ -60,7 +60,7 @@ void Machine::push(int i, int count) {
     c.index = 0;
     c.stage = Bus;
 }
-void Machine::step(int i) {
+void Machine::execute(int i) {
     auto &c = cpu[i];
     auto &r = c.r;
     auto fault = [&](int code) {
@@ -86,11 +86,12 @@ void Machine::step(int i) {
         return;
     }
     if (c.stage == Fetch || c.blocked) {
-        Word irq = pending(i) & c.mask;
-        for (int k = 0; k < 4; k++)
+        // pending() has no side effects, so skip it while interrupts are off.
+        Word irq = c.flags & IE ? pending(i) & c.mask : 0;
+        for (int k = 0; irq && k < 4; k++)
             if (!(dma[k].control & 128))
                 irq &= ~(8 << k);
-        if ((c.flags & IE) && irq) {
+        if (irq) {
             c.next = c.pc;
             trap(i, std::countr_zero(irq));
             return;
@@ -141,9 +142,21 @@ void Machine::step(int i) {
         int t = sub ? int16_t(l) - int16_t(h) : int16_t(l) + int16_t(h);
         result(z, sub ? z >= 0 : z > 65535, t < -32768 || t > 32767);
     };
-    bool lt = bool(f & N) != bool(f & V);
-    bool take[] = {true, bool(f & Z),     !(f & Z),          bool(f & C), !(f & C),
-                   lt,   !lt && !(f & Z), lt || bool(f & Z), !lt};
+    // Evaluate a branch condition only when a jump executes.
+    auto take = [f](unsigned cond) {
+        bool lt = bool(f & N) != bool(f & V);
+        switch (cond) {
+        case 0: return true;
+        case 1: return bool(f & Z);
+        case 2: return !(f & Z);
+        case 3: return bool(f & C);
+        case 4: return !(f & C);
+        case 5: return lt;
+        case 6: return !lt && !(f & Z);
+        case 7: return lt || bool(f & Z);
+        default: return !lt;
+        }
+    };
     switch (op) {
     case NOP:
         break;
@@ -247,7 +260,7 @@ void Machine::step(int i) {
     case JG:
     case JLE:
     case JGE:
-        if (!take[op - JMP])
+        if (!take(op - JMP))
             break;
         [[fallthrough]];
     case CALL:

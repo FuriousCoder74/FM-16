@@ -120,6 +120,10 @@ void Machine::layers(int line, int scale, Word *row, const Byte *const *matrices
                 int last = -1;
                 Word attr = 0;
                 Addr tile = 0;
+                // Tiles are 8 or 16 pixels, and u and y are non-negative after
+                // the bounds check, so shifts and masks match / and %.
+                const int shift = size == 16 ? 4 : 3, mask = size - 1;
+                const int wide = w * size, tall = h * size;
                 for (int x = 0; x < 640 / scale; x++) {
                     int u = x, y = line;
                     if (matrices[i])
@@ -127,12 +131,12 @@ void Machine::layers(int line, int scale, Word *row, const Byte *const *matrices
                     u += x0;
                     y += y0;
                     if (flags & 2) {
-                        u = wrap(u, w * size);
-                        y = wrap(y, h * size);
+                        u = wrap(u, wide);
+                        y = wrap(y, tall);
                     }
-                    if (u < 0 || u >= w * size || y < 0 || y >= h * size)
+                    if (u < 0 || u >= wide || y < 0 || y >= tall)
                         continue;
-                    int entry = y / size * stride + u / size * 4;
+                    int entry = (y >> shift) * stride + (u >> shift) * 4;
                     if (entry != last) {
                         if (!charge(1))
                             return;
@@ -144,7 +148,7 @@ void Machine::layers(int line, int scale, Word *row, const Byte *const *matrices
                         }
                         attr = read(v + src + entry + 2);
                     }
-                    int a = u % size, b = y % size;
+                    int a = u & mask, b = y & mask;
                     if (attr & 2)
                         a = size - 1 - a;
                     if (attr & 4)
