@@ -1,0 +1,32 @@
+# FM-16 settings. Edit on any computer; lines are "name = value".
+
+# What to start after power-on:
+#   library      show the disk library (default)
+#   none         go straight to the FuryOS READY prompt
+#   Orbit.f32    boot a disk from FM16/Disks
+autoboot = library
+
+# Keep progress: library disks run from working copies in FM16/Saves,
+# so the originals in FM16/Disks are never changed. "no" mounts read-only.
+saves = yes
+
+# Sound output: auto, hdmi, headphones, usb, none, or an ALSA card id.
+audio = auto
+volume = 100
+
+# Picture: "fit" fills the screen at 16:10, "integer" uses whole multiples.
+scale = fit
+# Force a display mode such as 1280x720 or 1920x1080@60. Empty picks one.
+video_mode =
+
+# Pointer speed for USB mice.
+mouse_speed = 0.5
+
+# Use the numeric keypad as joystick 2 (as on macOS).
+keypad_joystick = no
+
+# Show emulation speed (percent of real time) in the top right corner.
+show_speed = no
+
+# CPU frequency governor. "performance" keeps the cores at full speed.
+cpu_governor = performance
