@@ -40,6 +40,30 @@ void Canvas::text(int x, int y, const std::string &s, std::uint16_t c, int scale
     }
 }
 
+// Splits text at spaces into lines of at most `columns` characters; a word
+// longer than a line is cut.
+std::vector<std::string> wrap(const std::string &s, size_t columns) {
+    std::vector<std::string> lines;
+    std::string line;
+    size_t i = 0;
+    while (i < s.size()) {
+        size_t end = s.find(' ', i);
+        if (end == std::string::npos) end = s.size();
+        std::string word = s.substr(i, end - i);
+        i = end + 1;
+        while (word.size() > columns) {
+            if (!line.empty()) lines.push_back(line), line.clear();
+            lines.push_back(word.substr(0, columns));
+            word.erase(0, columns);
+        }
+        if (word.empty()) continue;
+        if (!line.empty() && line.size() + 1 + word.size() > columns) lines.push_back(line), line.clear();
+        line += (line.empty() ? "" : " ") + word;
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+
 void Menu::move(int delta) {
     if (items.empty()) return;
     int n = int(items.size());
@@ -64,7 +88,13 @@ void Menu::draw(Canvas &c) {
     }
     if (scroll > 0) c.text(x + w - 40, top - 2, "-", color::grey);
     if (scroll + visible < int(items.size())) c.text(x + w - 40, top + visible * rowH - 8, "-", color::grey);
-    if (!message.empty()) c.text(x + 20, y + h - 40, message, color::amber);
+    if (!message.empty()) {
+        // Up to two lines above the footer rule; a longer message is cut.
+        auto lines = wrap(message, size_t(w - 40) / 8);
+        if (lines.size() > 2) lines.resize(2);
+        int ly = y + h - 40 - 10 * (int(lines.size()) - 1);
+        for (auto &l : lines) c.text(x + 20, ly, l, color::amber), ly += 10;
+    }
     c.fill(x + 20, y + h - 26, w - 40, 2, color::sky);
     c.text(x + 20, y + h - 18, footer, color::grey);
 }

@@ -4,6 +4,8 @@
 #include "machine.hpp"
 #include "empty_disk.hpp"
 #include "audio.hpp"
+#include "bluetooth.hpp"
+#include "splash.hpp"
 #include "display.hpp"
 #include "host.hpp"
 #include "furydrive.hpp"
@@ -185,6 +187,12 @@ private:
     std::unique_ptr<Presenter> presenter;
     Audio audio;
     Inputs inputs;
+    Bluetooth bluetooth;
+    unsigned bluetoothSeen = 0; // status version last reflected on screen
+    int bluetoothConnected = 0;
+    // What each row of the Bluetooth screen does: "" for the search row,
+    // "pair:<id>" for a device found in pairing mode, "forget:<address>".
+    std::vector<std::string> bluetoothRows;
     CardStorage storage;
     Saver saver{storage, [](const std::string &line) { log("%s", line.c_str()); }};
     std::vector<std::uint16_t> canvas = std::vector<std::uint16_t>(screenW * screenH);
@@ -208,11 +216,14 @@ private:
     std::uint16_t pads[2]{}, keypad = 0, published[2]{0xffff, 0xffff};
     int pointerX = 0, pointerY = 0, motionX = 0, motionY = 0;
     double motionFracX = 0, motionFracY = 0, mouseSpeed = 0.5;
+    // Right-stick pointer: guest pixels a second at full tilt, and the fraction
+    // of a pixel carried to the next frame.
+    double padPointerSpeed = 600, padFracX = 0, padFracY = 0, padPointerAt = 0;
     unsigned buttons = 0;
     bool pointerChanged = false, keypadJoystick = false, showSpeed = false, logKeys = false;
 
     // Menus
-    enum class Screen { None, Main, Library, Ports, Settings, Confirm, SaveFailed } screen = Screen::None;
+    enum class Screen { None, Main, Library, Ports, Bluetooth, Settings, Confirm, SaveFailed } screen = Screen::None;
     Menu menu;
     std::vector<std::string> libraryPaths;
     std::function<void()> confirmed;
@@ -220,6 +231,9 @@ private:
     std::string notice;
     double noticeUntil = 0;
     bool bootHint = false; // "Ctrl+O: disk library" until the first key or button
+    bool logo = false;     // the FM-16 logo covers FuryOS starting
+    double logoUntil = 0;  // until then: set at the first frame
+    double logoShown = 0;  // when the display opened with the logo on it
 
     // Speed meter
     double meterStart = 0;
@@ -250,6 +264,7 @@ private:
     bool shortcut(int code);
 
     void open(Screen s);
+    void watchBluetooth();
     void menuKey(int code);
     void choose(int index, int direction);
     void confirm(const std::string &question, std::function<void()> action);
@@ -586,6 +601,7 @@ void App::open(Screen s) {
                       "new blank disk",
                       paused ? "resume machine" : "pause machine",
                       "furylink hardware",
+                      "bluetooth devices",
                       "settings",
                       "restart raspberry pi",
                       "shut down"};
@@ -635,6 +651,31 @@ void App::open(Screen s) {
         menu.footer = "left right device   r line or insert/eject   esc back";
         menu.message = "changes take effect now";
         break;
+    case Screen::Bluetooth: {
+        auto st = bluetooth.status();
+        bluetoothSeen = st.version;
+        menu.title = "bluetooth devices";
+        bluetoothRows = {""};
+        menu.items.push_back(st.searching ? "stop searching" : st.pairing ? "cancel pairing" : "pair a new device");
+        // Devices found in pairing mode first: choose one to pair it. A name
+        // heard over both kinds of Bluetooth says which is which.
+        for (auto &f : st.found) {
+            bool twin = std::count_if(st.found.begin(), st.found.end(), [&](auto &o) { return o.name == f.name; }) > 1;
+            menu.items.push_back("pair " + f.name + "  (" + f.kind + (twin ? (f.classic ? " classic" : " le") : "") + ")");
+            bluetoothRows.push_back("pair:" + f.id);
+        }
+        for (auto &c : st.controllers) {
+            menu.items.push_back(c.name + (c.connected ? "  (connected)" : "  (not connected)"));
+            bluetoothRows.push_back("forget:" + c.address);
+        }
+        menu.footer = st.found.empty() && st.controllers.empty() ? "enter select   esc back"
+                      : st.found.empty()                         ? "enter select or forget   esc back"
+                                                                 : "enter pair or forget   esc back";
+        menu.message = !settings.flag("bluetooth", true) ? "bluetooth is off in fm16/fm16.txt"
+                       : st.message.empty()                ? "starting"
+                                                           : st.message;
+        break;
+    }
     case Screen::Settings: {
         menu.title = "settings";
         char volume[32];
@@ -739,11 +780,12 @@ void App::choose(int index, int direction) {
         case 5: open(Screen::None); blankDisk(); break;
         case 6: paused = !paused; open(Screen::None); break;
         case 7: open(Screen::Ports); break;
-        case 8: open(Screen::Settings); break;
-        case 9:
+        case 8: open(Screen::Bluetooth); break;
+        case 9: open(Screen::Settings); break;
+        case 10:
             confirm("restart the raspberry pi?", [this] { whenSaved("restart", [this] { shutdown(Reboot); }); });
             break;
-        case 10:
+        case 11:
             confirm("shut down fm-16?", [this] { whenSaved("shut down", [this] { shutdown(PowerOff); }); });
             break;
         }
@@ -764,6 +806,28 @@ void App::choose(int index, int direction) {
         configure(*machine, index, id);
         open(Screen::Ports);
         menu.selected = index;
+        break;
+    }
+    case Screen::Bluetooth: {
+        if (direction) return;
+        auto st = bluetooth.status();
+        if (index < 0 || index >= int(bluetoothRows.size())) break;
+        const std::string row = bluetoothRows[index];
+        if (row.empty()) {
+            if (st.pairing) bluetooth.cancel();
+            else bluetooth.pair();
+        } else if (row.rfind("pair:", 0) == 0) {
+            bluetooth.pairWith(row.substr(5));
+        } else if (row.rfind("forget:", 0) == 0) {
+            auto address = row.substr(7);
+            auto c = std::find_if(st.controllers.begin(), st.controllers.end(),
+                                  [&](auto &x) { return x.address == address; });
+            if (c == st.controllers.end()) break;
+            confirm("forget " + c->name + "? pair it again to use it", [this, address] {
+                bluetooth.forget(address);
+                open(Screen::Bluetooth);
+            });
+        }
         break;
     }
     case Screen::Settings: {
@@ -820,7 +884,44 @@ void App::choose(int index, int direction) {
     }
 }
 
+// Keep the Bluetooth screen live, and say when a device comes or goes.
+void App::watchBluetooth() {
+    auto st = bluetooth.status();
+    if (st.version == bluetoothSeen) return;
+    int connected = 0;
+    std::string name;
+    for (auto &c : st.controllers)
+        if (c.connected) {
+            ++connected;
+            name = c.name;
+        }
+    if (screen == Screen::Bluetooth) {
+        // Rows come and go as devices are found and paired: keep the
+        // highlight on the same row, not the same position.
+        std::string keep = menu.selected < int(bluetoothRows.size()) ? bluetoothRows[menu.selected] : "";
+        int fallback = menu.selected;
+        open(Screen::Bluetooth);
+        auto it = std::find(bluetoothRows.begin(), bluetoothRows.end(), keep);
+        menu.selected = it != bluetoothRows.end() ? int(it - bluetoothRows.begin())
+                                                  : std::min(fallback, int(menu.items.size()) - 1);
+    } else {
+        bluetoothSeen = st.version;
+        if (connected > bluetoothConnected) say(name + " connected");
+        else if (connected < bluetoothConnected) say("bluetooth device disconnected");
+    }
+    bluetoothConnected = connected;
+}
+
 void App::compose() {
+    // At least 1.5 s from the first frame, however long setup took, and 3.5 s
+    // from the display opening: a television takes seconds to settle on the
+    // mode the display driver sets, and would show black meanwhile.
+    if (logo && !logoUntil) logoUntil = std::max(now() + 1.5, logoShown + 3.5);
+    if (logo && now() < logoUntil && screen == Screen::None) {
+        drawLogo(canvas.data());
+        return;
+    }
+    logo = false;
     std::copy_n(machine->video.frame.begin(), screenW * screenH, canvas.begin());
     Canvas c{canvas.data()};
     if (screen != Screen::None) menu.draw(c);
@@ -915,8 +1016,15 @@ int App::run(bool haveBoot) {
     }
     log("video: %s", display->description.c_str());
     presenter = std::make_unique<Presenter>(*display);
+    if ((logo = settings.flag("logo", true))) { // at once, while the machine is set up
+        drawLogo(canvas.data());
+        presenter->submit(canvas.data());
+        logoShown = now();
+    }
     audio.start(settings.text("audio", "auto"), settings.number("volume", 100));
+    inputs.padMouse = settings.flag("pad_mouse", true);
     inputs.start();
+    if (settings.flag("bluetooth", true)) bluetooth.start(std::string(homeDir) + "/bluetooth.txt");
     restart();
 
     if (!haveBoot) say("no fm16 folder on the sd card");
@@ -965,6 +1073,26 @@ int App::run(bool haveBoot) {
         if (terminate) shutdown(PowerOff);
         double wait = next - now();
         inputs.poll(sink, wait > 0 ? int(wait * 1000) : 0);
+        // A controller's right stick moves the pointer for as long as it is held.
+        double padX, padY, padNow = now();
+        if (inputs.padPointer(padX, padY) && screen == Screen::None) {
+            double dt = std::min(padNow - padPointerAt, 0.05);
+            padFracX += padX * padPointerSpeed * dt;
+            padFracY += padY * padPointerSpeed * dt;
+            int mx = int(padFracX), my = int(padFracY);
+            padFracX -= mx;
+            padFracY -= my;
+            if (mx || my) {
+                int x = std::clamp(pointerX + motionX + mx, 0, screenW - 1);
+                int y = std::clamp(pointerY + motionY + my, 0, screenH - 1);
+                motionX = x - pointerX;
+                motionY = y - pointerY;
+                pointerChanged = true;
+            }
+        } else {
+            padFracX = padFracY = 0;
+        }
+        padPointerAt = padNow;
         if (pointerChanged && screen == Screen::None) {
             machine->schedule({Input::Motion, machine->ticks, motionX, motionY, int(buttons)});
             pointerX += motionX;
@@ -998,6 +1126,7 @@ int App::run(bool haveBoot) {
             dirtySince = 0;
         }
         watchSaves(t);
+        watchBluetooth();
         compose();
         presenter->submit(canvas.data());
     }

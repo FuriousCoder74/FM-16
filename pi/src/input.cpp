@@ -1,4 +1,5 @@
 #include "input.hpp"
+#include <cmath>
 #include "host.hpp"
 #include <cerrno>
 #include <cstring>
@@ -70,6 +71,11 @@ void Inputs::add(const std::string &path) {
     d.keyboard = test(ev, EV_KEY) && test(keys, KEY_A) && test(keys, KEY_ENTER);
     d.mouse = test(ev, EV_REL) && test(rel, REL_X) && test(rel, REL_Y);
     d.gamepad = test(keys, BTN_GAMEPAD) || test(keys, BTN_JOYSTICK);
+    input_id id{};
+    ioctl(fd, EVIOCGID, &id);
+    // Xbox controllers over Bluetooth LE (via FM-16's own Bluetooth service)
+    // go through the kernel's generic HID mapping, unlike xpad over USB.
+    d.xboxBluetooth = d.gamepad && id.bustype == BUS_BLUETOOTH && id.vendor == 0x045E;
     d.absolute = !d.gamepad && test(ev, EV_ABS) && test(abs, ABS_X) && test(abs, ABS_Y);
     bool power = test(keys, KEY_POWER);
     auto axis = [&](int code, Axis &a) {
@@ -83,6 +89,17 @@ void Inputs::add(const std::string &path) {
     axis(ABS_Y, d.ay);
     axis(ABS_HAT0X, d.hx);
     axis(ABS_HAT0Y, d.hy);
+    // The right stick: RX/RY on xpad, PlayStation and Switch drivers. The
+    // generic HID mapping (Xbox over Bluetooth) puts it on Z/RZ and the
+    // triggers on gas and brake.
+    if (d.gamepad && test(abs, ABS_RX) && test(abs, ABS_RY)) d.rxCode = ABS_RX, d.ryCode = ABS_RY;
+    else if (d.gamepad && test(abs, ABS_Z) && test(abs, ABS_RZ) &&
+             (d.xboxBluetooth || test(abs, ABS_GAS) || test(abs, ABS_BRAKE)))
+        d.rxCode = ABS_Z, d.ryCode = ABS_RZ;
+    if (d.rxCode >= 0) {
+        axis(d.rxCode, d.rx);
+        axis(d.ryCode, d.ry);
+    }
     if (!d.keyboard && !d.mouse && !d.gamepad && !d.absolute && !power) {
         close(fd);
         return;
@@ -93,7 +110,7 @@ void Inputs::add(const std::string &path) {
     if (d.keyboard || d.gamepad) ioctl(fd, EVIOCGRAB, 1);
     log("input: %s \"%s\"%s%s%s%s%s", path.c_str(), name, d.keyboard ? " keyboard" : "",
         d.mouse ? " mouse" : "", d.absolute ? " pointer" : "",
-        d.gamepad ? (" gamepad " + std::to_string(d.padIndex + 1)).c_str() : "",
+        d.gamepad ? (" gamepad " + std::to_string(d.padIndex + 1) + (d.xboxBluetooth ? " (xbox bluetooth)" : "")).c_str() : "",
         power ? " power" : "");
     devices[path] = d;
 }
@@ -147,25 +164,73 @@ void Inputs::resync(Device &d, const InputSink &sink) {
     if (test(state, BTN_LEFT) || test(state, BTN_TOUCH)) buttons |= 1;
     if (test(state, BTN_RIGHT)) buttons |= 2;
     if (test(state, BTN_MIDDLE)) buttons |= 4;
+    if (d.gamepad && padMouse) {
+        d.padLeftDown = test(state, BTN_TR);
+        d.padThumbDown = test(state, BTN_THUMBR);
+        d.padRightDown = test(state, BTN_TL);
+        if (d.padLeftDown || d.padThumbDown) buttons |= 1;
+        if (d.padRightDown) buttons |= 2;
+    }
     d.mouseButtons = buttons;
     connect(sink);
     held.sync(d.id, down, buttons);
     if (d.gamepad) {
         std::uint16_t pad = 0;
-        const std::pair<int, std::uint16_t> map[] = {
-            {BTN_SOUTH, A}, {BTN_EAST, B}, {BTN_WEST, X}, {BTN_NORTH, Y}, {BTN_START, Start},
-            {BTN_SELECT, Select}, {BTN_MODE, Guide}, {BTN_DPAD_UP, Up}, {BTN_DPAD_DOWN, Down},
-            {BTN_DPAD_LEFT, Left}, {BTN_DPAD_RIGHT, Right}, {BTN_TRIGGER, A}, {BTN_THUMB, B}};
-        for (auto [code, bit] : map)
-            if (test(state, code)) pad |= bit;
+        for (int code : {BTN_SOUTH, BTN_EAST, BTN_WEST, BTN_NORTH, BTN_START, BTN_SELECT, BTN_MODE, BTN_DPAD_UP,
+                         BTN_DPAD_DOWN, BTN_DPAD_LEFT, BTN_DPAD_RIGHT, BTN_TRIGGER, BTN_THUMB, KEY_HOMEPAGE,
+                         KEY_BACK})
+            if (test(state, code)) pad |= padBit(d, code);
         d.padKeys = pad;
         input_absinfo info{};
         if (!ioctl(d.fd, EVIOCGABS(ABS_X), &info)) d.stickX = info.value;
         if (!ioctl(d.fd, EVIOCGABS(ABS_Y), &info)) d.stickY = info.value;
         if (!ioctl(d.fd, EVIOCGABS(ABS_HAT0X), &info)) d.hatX = info.value;
         if (!ioctl(d.fd, EVIOCGABS(ABS_HAT0Y), &info)) d.hatY = info.value;
+        if (d.rxCode >= 0 && !ioctl(d.fd, EVIOCGABS(d.rxCode), &info)) d.stickRX = info.value;
+        if (d.ryCode >= 0 && !ioctl(d.fd, EVIOCGABS(d.ryCode), &info)) d.stickRY = info.value;
         publishPad(d, sink);
     }
+}
+
+// Buttons by position: south A, east B, west X, north Y.
+std::uint16_t Inputs::padBit(const Device &d, int code) {
+    switch (code) {
+    case BTN_SOUTH: return A;
+    case BTN_EAST: return B;
+    case BTN_WEST: return d.xboxBluetooth ? Y : X;  // button 5, the top Y button
+    case BTN_NORTH: return d.xboxBluetooth ? X : Y; // button 4, the left X button
+    case BTN_START: return Start;
+    case BTN_SELECT: return Select;
+    case BTN_MODE: return Guide;
+    case BTN_DPAD_UP: return Up;
+    case BTN_DPAD_DOWN: return Down;
+    case BTN_DPAD_LEFT: return Left;
+    case BTN_DPAD_RIGHT: return Right;
+    case BTN_TRIGGER: return A; // plain joysticks
+    case BTN_THUMB: return B;
+    case KEY_HOMEPAGE: return d.xboxBluetooth ? Guide : 0; // the Xbox button (Consumer AC Home)
+    case KEY_BACK: return d.xboxBluetooth ? Select : 0;    // View on older firmware (AC Back)
+    }
+    return 0;
+}
+
+bool Inputs::padPointer(double &x, double &y) const {
+    if (!padMouse) return false;
+    double best = 0;
+    for (auto &[path, d] : devices) {
+        if (!d.gamepad || d.rxCode < 0 || d.rx.max <= d.rx.min || d.ry.max <= d.ry.min) continue;
+        double sx = 2.0 * (d.stickRX - d.rx.min) / (d.rx.max - d.rx.min) - 1;
+        double sy = 2.0 * (d.stickRY - d.ry.min) / (d.ry.max - d.ry.min) - 1;
+        double m = std::sqrt(sx * sx + sy * sy);
+        constexpr double dead = 0.2; // resting sticks are rarely centred
+        if (m <= dead || m <= best) continue;
+        double t = std::min(1.0, (m - dead) / (1 - dead));
+        double scale = t * t / m; // squared: fine control near the centre, fast at the edge
+        x = sx * scale;
+        y = sy * scale;
+        best = m;
+    }
+    return best > 0;
 }
 
 void Inputs::publishPad(Device &d, const InputSink &sink) {
@@ -217,28 +282,20 @@ void Inputs::read(Device &d, const InputSink &sink) {
                 if (e.value == 2) continue; // FM-16 generates its own key repeat
                 bool down = e.value == 1;
                 if (d.gamepad) {
-                    // Buttons by position: south A, east B, west X, north Y.
-                    std::uint16_t bit = 0;
-                    switch (e.code) {
-                    case BTN_SOUTH: bit = A; break;
-                    case BTN_EAST: bit = B; break;
-                    case BTN_WEST: bit = X; break;
-                    case BTN_NORTH: bit = Y; break;
-                    case BTN_START: bit = Start; break;
-                    case BTN_SELECT: bit = Select; break;
-                    case BTN_MODE: bit = Guide; break;
-                    case BTN_DPAD_UP: bit = Up; break;
-                    case BTN_DPAD_DOWN: bit = Down; break;
-                    case BTN_DPAD_LEFT: bit = Left; break;
-                    case BTN_DPAD_RIGHT: bit = Right; break;
-                    case BTN_TRIGGER: bit = A; break; // plain joysticks
-                    case BTN_THUMB: bit = B; break;
-                    }
-                    if (bit) {
+                    if (auto bit = padBit(d, e.code)) {
                         d.padKeys = down ? d.padKeys | bit : d.padKeys & ~bit;
                         padChanged = true;
                         continue;
                     }
+                    if (padMouse && (e.code == BTN_TR || e.code == BTN_THUMBR || e.code == BTN_TL)) {
+                        (e.code == BTN_TR ? d.padLeftDown : e.code == BTN_THUMBR ? d.padThumbDown : d.padRightDown) = down;
+                        d.mouseButtons = (d.padLeftDown || d.padThumbDown ? 1u : 0u) | (d.padRightDown ? 2u : 0u);
+                        connect(sink);
+                        held.setButtons(d.id, d.mouseButtons);
+                        continue;
+                    }
+                    // Other controller buttons (Share, triggers) are not keyboard keys.
+                    if (!d.keyboard) continue;
                 }
                 if (e.code == BTN_LEFT || e.code == BTN_RIGHT || e.code == BTN_MIDDLE ||
                     e.code == BTN_TOUCH) {
@@ -257,7 +314,9 @@ void Inputs::read(Device &d, const InputSink &sink) {
                 if (e.code == REL_Y && sink.motion) sink.motion(0, e.value);
             } else if (e.type == EV_ABS) {
                 if (d.gamepad) {
-                    if (e.code == ABS_X) d.stickX = e.value;
+                    if (e.code == d.rxCode) d.stickRX = e.value;
+                    else if (e.code == d.ryCode) d.stickRY = e.value;
+                    else if (e.code == ABS_X) d.stickX = e.value;
                     else if (e.code == ABS_Y) d.stickY = e.value;
                     else if (e.code == ABS_HAT0X) d.hatX = e.value;
                     else if (e.code == ABS_HAT0Y) d.hatY = e.value;

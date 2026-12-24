@@ -15,7 +15,7 @@ Each level below includes the ones before it. "QEMU" means verified only in QEMU
 | Raspberry Pi 4, 400, CM4 | QEMU only | QEMU only | Unlikely for heavier programs | No |
 | Raspberry Pi 3, 3+, Zero 2 W | QEMU only | QEMU only | No | No |
 
-Verified on a physical Raspberry Pi 5: boot over HDMI, the disk library, running programs at full emulated speed, and sound. Not yet verified on any physical board: USB gamepads, the 3.5 mm jack, USB audio and the Pi 5 power button. "Fully tested and supported" means every row of the hardware checklist below has passed on that board.
+Verified on a physical Raspberry Pi 5: boot over HDMI, the disk library, running programs at full emulated speed, sound, and a wired Xbox controller over USB. Not yet verified on any physical board: other USB gamepads, Bluetooth devices, the 3.5 mm jack, USB audio and the Pi 5 power button. "Fully tested and supported" means every row of the hardware checklist below has passed on that board.
 
 Hardware checklist for promoting a board: boots to READY over HDMI; Orbit, Splashdown and Reef run with `show_speed = yes` at 100%; sound over HDMI, 3.5 mm (where present) and USB; keyboard, mouse and a USB gamepad; hot-unplugging each without stuck input; progress kept after shutdown from the menu; and `selftest = quick` matching the desktop (see [Determinism](#determinism)).
 
@@ -35,18 +35,32 @@ diskutil eject /dev/diskN
 
 ## Use
 
-FM-16 starts at the FuryOS READY prompt with no disk, as the desktop apps do. Press **Ctrl+O** (or the **Menu** key, or **Guide** on a gamepad) to open the disk library, choose a disk and press **Return**. Library disks run from working copies in `FM16/Saves`, so progress persists and the originals in `FM16/Disks` stay untouched. Press **R** in the library to erase a disk's progress. Set `autoboot = library` in `fm16.txt` to start in the library instead, or `autoboot = Orbit.f32` to start a disk.
+After the Raspberry Pi's own firmware screen, FM-16 OS shows the FM-16 logo while it starts (about two seconds on a Pi 5), then the FuryOS READY prompt with no disk, as the desktop apps do. Set `logo = no` in `fm16.txt` to go straight to READY once the emulator is up. The logo is `pi/logo/FM-16 retro startup wordmark-3.png`, converted at build time by `tools/logo.py`. Press **Ctrl+O** (or the **Menu** key, or **Guide** on a gamepad) to open the disk library, choose a disk and press **Return**. Library disks run from working copies in `FM16/Saves`, so progress persists and the originals in `FM16/Disks` stay untouched. Press **R** in the library to erase a disk's progress. Set `autoboot = library` in `fm16.txt` to start in the library instead, or `autoboot = Orbit.f32` to start a disk.
 
 | Input | Action |
 |---|---|
 | Ctrl+O | Disk library. The running program keeps its state until you pick another disk; Esc returns to it |
 | Ctrl+Q | Quit the program: save its disk, unmount it and return to the disk library |
-| Menu key, gamepad Guide, or Start+Select | FM-16 menu: quit to disk library, swap disk, reboot, unmount, blank disk, pause, FuryLink hardware, settings, restart, shut down |
+| Menu key, gamepad Guide, or Start+Select | FM-16 menu: quit to disk library, swap disk, reboot, unmount, blank disk, pause, FuryLink hardware, Bluetooth devices, settings, restart, shut down |
 | Ctrl+R / Ctrl+E / Ctrl+N / Ctrl+P | Reboot FM-16, unmount, new blank disk, pause (as on Windows) |
 | Ctrl+Alt+Del | Restart the Raspberry Pi |
 | Pi 5 power button | Save and power off |
 
-Gamepads map to FM-16 joysticks 1 and 2. The D-pad and left stick steer, and the bottom, right, left and top face buttons are A, B, X and Y. Xbox, PlayStation, Switch Pro and generic USB HID pads are supported. Bluetooth is not. Unplugging a keyboard, mouse or gamepad releases everything it was holding, so no key, button or joystick direction stays stuck in the guest.
+Gamepads map to FM-16 joysticks 1 and 2. The D-pad and left stick steer, and the bottom, right, left and top face buttons are A, B, X and Y. The right stick moves the mouse pointer, faster the further it is pushed; RB (or pressing the right stick in) is the left mouse button and LB the right one. Set `pad_mouse = no` in `fm16.txt` to turn that off. Xbox, PlayStation, Switch Pro and generic USB HID pads are supported over USB, and Bluetooth controllers pair over the Pi's built-in radio (below). Unplugging a keyboard, mouse or gamepad releases everything it was holding, so no key, button or joystick direction stays stuck in the guest.
+
+### Bluetooth devices
+
+FM-16 OS pairs Bluetooth game controllers, keyboards and mice with the Pi's built-in radio (Pi 5, 500, 4, 400, 3+, 3 and Zero 2 W), over both Bluetooth Low Energy and classic Bluetooth. LE covers Xbox Wireless Controllers (Series X|S, and Elite Series 2 and Xbox One controllers on current firmware) and most current keyboards and mice, such as Logitech's MX and Keys lines. Classic covers the PlayStation DualShock 4 and DualSense, the Switch Pro Controller, Apple's Magic Keyboard and Magic Mouse, Xbox controllers on older firmware, and older keyboards and mice. Wii remotes and the PlayStation 3 controller pair differently and are not supported.
+
+1. Open the FM-16 menu and choose **Bluetooth devices**, then **Pair a new device**.
+2. Put the device in pairing mode. On an Xbox controller, turn it on and hold the small pair button on top, next to the USB port, until the Xbox button flashes quickly. On a keyboard or mouse, see its manual; it is often a button held for a few seconds until a light blinks.
+3. Devices in pairing mode appear in the list as they are found, with their type, for up to a minute. Choose yours and press Return. Nothing pairs until you choose it, so another device left in pairing mode nearby is not picked by mistake.
+4. If a keyboard asks for a code, the screen shows six digits: type them on the keyboard and press Return.
+5. The screen shows **Pairing**, then **Paired**, and the device appears as **Connected**. A controller becomes the next free joystick, like a USB pad; a keyboard and mouse work like USB ones.
+
+Paired devices reconnect by themselves: turn one on (press the Xbox or PS button on a controller, or any key on a keyboard). The list in **Bluetooth devices** shows which are connected. Select one to forget it. Pairings are stored in `FM16/bluetooth.txt`; delete that file to forget them all. Set `bluetooth = no` in `fm16.txt` to turn Bluetooth off.
+
+The Xbox button opens the FM-16 menu, View is Select and Menu is Start, as on USB. FM-16 OS has no rumble.
 
 Put your own 32 MiB FuryDisks in `FM16/Disks`. Edit `FM16/fm16.txt` to choose the start-up behavior, audio output (HDMI, 3.5 mm or USB), volume, scaling, video mode and mouse speed. When something fails, `FM16/Logs` holds the start-up log, the emulator log and the kernel log.
 
@@ -62,10 +76,11 @@ If the card rejects a save, FM-16 OS keeps the changes in memory, shows **NOT SA
 
 The Raspberry Pi firmware loads the Raspberry Pi Foundation's Linux kernel (`kernel8.img` on Pi 3 and 4, `kernel_2712.img` on Pi 5) and an initramfs containing a single static program, `fm16os`. Nothing else runs.
 
-- **init** (`src/init.cpp`) runs as PID 1. It mounts `/proc`, `/sys` and `/dev` and loads the 34 kernel modules for display, sound, gamepads and the HDMI I²C buses (resolved by `tools/modules.py`). It then finds the FAT partition holding `FM16/` and supervises the emulator. It handles power-off, restart and Ctrl+Alt+Del, and restarts the emulator if it fails.
+- **init** (`src/init.cpp`) runs as PID 1. It mounts `/proc`, `/sys` and `/dev` and loads the 51 kernel modules for display, sound, gamepads, Bluetooth, the Pi 5 fan and the HDMI I²C buses (resolved by `tools/modules.py`). The initramfs also carries the Broadcom Bluetooth firmware patches from Raspberry Pi's `bluez-firmware` package, which the `hci_uart` driver loads into the radio. It then finds the FAT partition holding `FM16/` and supervises the emulator. It handles power-off, restart and Ctrl+Alt+Del, and restarts the emulator if it fails.
 - **Display driver** (`src/display.cpp`) uses DRM/KMS ioctls directly. The 640×400 RGB565 image is placed on a vc4 hardware overlay plane, so the display controller scales it to the TV with no CPU cost. The driver falls back to software scaling, then to Linux fbdev.
 - **Audio driver** (`src/audio.cpp`) programs ALSA PCM devices through raw ioctls. It resamples Clover's 22,050 Hz stereo to the device rate with a drift-correcting resampler. For vc4 HDMI it encodes IEC 60958 subframes itself, because that hardware accepts nothing else.
 - **Input driver** (`src/input.cpp`) reads evdev keyboards, mice, touch panels and gamepads. It hotplugs them through inotify and grabs them so the Linux console never sees the keys. `src/held.hpp` tracks what each device holds and reports the union across devices. It releases a device's keys and buttons when the device disappears, and resynchronizes with the kernel after `SYN_DROPPED`. Key codes match the Windows and macOS frontends (`src/keymap.hpp`).
+- **Bluetooth** (`src/bluetooth.cpp`, `src/btproto.hpp`) replaces BlueZ with one thread. It drives the kernel's Bluetooth management interface to power the adapter for classic and LE, search (inquiry and LE scanning together), pair with Secure Connections (Just Works, or passkey entry for a keyboard that asks, with the code shown on screen) and keep bonded devices on the kernel's auto-connect list. It loads the stored keys at start. A listening ATT socket receives each device's link. After encryption, a small GATT client finds the HID service, reads the report map, report references and PnP ID, and enables notifications. Then `/dev/uhid` creates a HID device that the kernel turns into an evdev gamepad, keyboard or mouse for the input driver. Xbox controllers over Bluetooth use the kernel's generic HID mapping, so the input driver swaps X and Y back and treats the Xbox button (AC Home) as Guide. For a classic device, it reads the HID record over SDP once when the device pairs and stores it with the link key. It then opens the HID control and interrupt channels and hands them to the kernel's HIDP driver. A bonded classic device reconnects by opening both channels to listening sockets; only bonded devices are on the kernel's accept list, so the Pi is not connectable to anything else. `tests/bluetooth.cpp` runs the protocol code against a simulated Xbox controller, keyboard and SDP server on the desktop.
 - **Saver** (`src/saver.hpp`) persists the mounted disk on a worker thread. All state shared with the emulator thread is behind one mutex, and saves are tracked by generation: submitted, persisted, failed.
 - **Emulator** (`src/main.cpp`) shares the C++ core with the desktop apps and mirrors the Windows frontend: the same restart, mount, FuryLink and sampler behavior. Menus use the FuryOS ROM font (`tools/font.py` reads it from `firmware/resources.py`).
 
@@ -131,7 +146,7 @@ Screenshots and the card image go to `build-pi/qemu/`. Read the card's logs with
 - Emulation is single-threaded and cycle-accurate. This port made the shared core 1.3–1.5× faster with bit-identical results (see [Determinism](#determinism)). A Raspberry Pi 5 runs programs at full emulated speed. On a Pi 4, heavier programs are expected to run below full speed.
 - FuryStudio's native Mac editors are not included. PrismPaint and CloverTracker run as FuryOS disks instead.
 - FuryLink camera and scanner have no image source, as on Windows. The sampler hears a 440 Hz tone.
-- There is no real-time clock, networking or Bluetooth.
+- There is no real-time clock or networking.
 
 ## Optional FuryDrive media
 

@@ -31,5 +31,6 @@ struct Menu {
 };
 
 std::string upper(std::string s);
+std::vector<std::string> wrap(const std::string &s, size_t columns);
 
 } // namespace pi

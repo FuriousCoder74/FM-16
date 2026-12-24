@@ -14,6 +14,9 @@ saves = yes
 audio = auto
 volume = 100
 
+# Show the FM-16 logo for a moment at power-on while FuryOS starts.
+logo = yes
+
 # Picture: "fit" fills the screen at 16:10, "integer" uses whole multiples.
 scale = fit
 # Force a display mode such as 1280x720 or 1920x1080@60. Empty picks one.
@@ -22,8 +25,16 @@ video_mode =
 # Pointer speed for USB mice.
 mouse_speed = 0.5
 
+# A controller's right stick moves the mouse pointer: RB (or pressing the
+# stick) clicks the left button and LB the right one.
+pad_mouse = yes
+
 # Use the numeric keypad as joystick 2 (as on macOS).
 keypad_joystick = no
+
+# Bluetooth controllers, keyboards and mice (classic and LE). Pair from the FM-16 menu:
+# Bluetooth devices. Pairings are kept in FM16/bluetooth.txt.
+bluetooth = yes
 
 # Show emulation speed (percent of real time) in the top right corner.
 show_speed = no

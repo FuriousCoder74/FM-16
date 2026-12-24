@@ -255,6 +255,10 @@ add_executable(pi_input_checks pi/tests/held.cpp)
 target_include_directories(pi_input_checks PRIVATE pi/src)
 add_test(NAME pi_input COMMAND pi_input_checks)
 
+add_executable(pi_bluetooth_checks pi/tests/bluetooth.cpp)
+target_include_directories(pi_bluetooth_checks PRIVATE pi/src)
+add_test(NAME pi_bluetooth COMMAND pi_bluetooth_checks)
+
 # Standalone FuryASM demo and native acceptance pilot.
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/Prism3D.f32
  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/demos/prism3d/build.py --output ${CMAKE_CURRENT_BINARY_DIR}
