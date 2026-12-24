@@ -28,6 +28,12 @@ public:
     // Read every pending event. Waits up to timeoutMs for the first one.
     void poll(const InputSink &sink, int timeoutMs);
     void release(); // ungrab all devices
+    // Controllers' right sticks move the mouse pointer: RB (or pressing the
+    // stick) is the left button and LB the right one. Set before start().
+    bool padMouse = true;
+    // Where the right sticks point, -1..1 on each axis after the dead zone and
+    // response curve, from the most deflected stick. False when none is.
+    bool padPointer(double &x, double &y) const;
     ~Inputs();
 
 private:
@@ -36,8 +42,11 @@ private:
         int fd = -1;
         std::string name;
         bool keyboard = false, mouse = false, absolute = false, gamepad = false;
-        Axis ax, ay, hx, hy;
+        bool xboxBluetooth = false; // generic HID mapping: X and Y arrive as north and west
+        Axis ax, ay, hx, hy, rx, ry;
         int stickX = 0, stickY = 0, hatX = 0, hatY = 0, padIndex = -1;
+        int rxCode = -1, ryCode = -1, stickRX = 0, stickRY = 0; // the right stick, if any
+        bool padLeftDown = false, padThumbDown = false, padRightDown = false; // RB, stick press, LB
         std::uint16_t padKeys = 0, published = 0xffff;
         double absX = 0, absY = 0;
         unsigned mouseButtons = 0;
@@ -55,6 +64,7 @@ private:
     void read(Device &d, const InputSink &sink);
     void publishPad(Device &d, const InputSink &sink);
     int freePad() const;
+    static std::uint16_t padBit(const Device &d, int code);
 };
 
 } // namespace pi

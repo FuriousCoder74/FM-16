@@ -27,6 +27,12 @@ FIRMWARE = CACHE / "firmware"
 FIRMWARE_REPO = "https://github.com/raspberrypi/firmware.git"
 FIRMWARE_COMMIT = "12eeaa12865869b07db760f4bbb7507ec6f1976c"
 KERNELS = {"kernel8.img": "6.18.33-v8+", "kernel_2712.img": "6.18.33-v8-16k+"}
+# Bluetooth radio patches for the on-board Broadcom/Cypress chips, as Raspberry Pi OS
+# ships them (RPi-Distro/bluez-firmware, 2026-11-23). btbcm loads brcm/<chip>.hcd.
+BT_FIRMWARE = CACHE / "bluez-firmware"
+BT_FIRMWARE_REPO = "https://github.com/RPi-Distro/bluez-firmware.git"
+BT_FIRMWARE_COMMIT = "924fde7d1f0613d796e4512ac44ac33e4b91c4e3"
+BT_PATCHES = ["BCM43430A1.hcd", "BCM43430B0.hcd", "BCM4345C0.hcd", "BCM4345C5.hcd"]
 IMAGE_BYTES = 2 * 1024**3
 PART_START = 8192  # sectors: 4 MiB alignment
 SECTOR = 512
@@ -35,6 +41,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(PI / "tools"))
 from release import DISKS  # noqa: E402  The desktop release's disk set.
 import font  # noqa: E402
+import logo  # noqa: E402
 import modules  # noqa: E402
 
 CORE = ["drive", "cards", "snapshot", "layers", "clover", "disk", "video", "input", "dma", "cpu", "machine"]
@@ -97,10 +104,23 @@ def fetch_firmware():
     run(*git, "sparse-checkout", "add", *wanted)
 
 
+def fetch_bt_firmware():
+    paths = ["/debian/copyright"] + [f"/debian/firmware/broadcom/{name}" for name in BT_PATCHES]
+    if not (BT_FIRMWARE / ".git").exists():
+        CACHE.mkdir(parents=True, exist_ok=True)
+        run("git", "clone", "--filter=blob:none", "--no-checkout", BT_FIRMWARE_REPO, BT_FIRMWARE)
+    git = ["git", "-C", BT_FIRMWARE]
+    if subprocess.run(git + ["cat-file", "-e", BT_FIRMWARE_COMMIT], capture_output=True).returncode:
+        run(*git, "fetch", "--filter=blob:none", "origin", BT_FIRMWARE_COMMIT)
+    run(*git, "sparse-checkout", "set", "--no-cone", *paths)
+    run(*git, "checkout", "--detach", BT_FIRMWARE_COMMIT)
+
+
 def compile_os():
     obj = OUT / "obj"
     obj.mkdir(parents=True, exist_ok=True)
     font.main(obj / "font.hpp")
+    logo.main(obj / "logo.hpp")
     sources = [ROOT / "core" / f"{name}.cpp" for name in CORE] + sorted((PI / "src").glob("*.cpp"))
     binary = obj / "fm16os"
     run("zig", "c++", "-target", "aarch64-linux-musl", "-O3", "-std=c++20", "-static", "-s",
@@ -139,8 +159,11 @@ class Cpio:
 
 def initramfs(binary):
     archive = Cpio()
-    for d in ["dev", "proc", "sys", "tmp", "boot", "fm16", "lib", "lib/modules"]:
+    for d in ["dev", "proc", "sys", "tmp", "boot", "fm16", "lib", "lib/modules", "lib/firmware",
+              "lib/firmware/brcm"]:
         archive.dir(d)
+    for name in BT_PATCHES:
+        archive.file(f"lib/firmware/brcm/{name}", (BT_FIRMWARE / "debian/firmware/broadcom" / name).read_bytes())
     archive.add("dev/console", stat.S_IFCHR | 0o600, rdev=(5, 1))
     archive.file("init", binary.read_bytes(), 0o755)
     archive.file("fm16/furyos.bin", (HOST / "furyos.bin").read_bytes())
@@ -199,6 +222,7 @@ def stage(binary, disks):
     shutil.copyfile(ROOT / "demos" / "splashdown" / "Splashdown.pdf", home / "Docs" / "Splashdown.pdf")
     for notice in ["LICENSE", "THIRD_PARTY_NOTICES.md"]:
         shutil.copyfile(ROOT / notice, home / notice)
+    shutil.copyfile(BT_FIRMWARE / "debian" / "copyright", home / "LICENSE.bluetooth-firmware.txt")
     return card
 
 
@@ -263,6 +287,7 @@ def main():
     if missing:
         sys.exit(f"missing disks: {', '.join(missing)}")
     fetch_firmware()
+    fetch_bt_firmware()
     binary = compile_os()
     card = stage(binary, disks)
     target = OUT / "FM-16-OS-RaspberryPi.img"

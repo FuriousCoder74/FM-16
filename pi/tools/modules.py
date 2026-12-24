@@ -6,8 +6,21 @@ from pathlib import Path
 # exists: i2c-bcm2835 on the Pi 3 and Zero 2 W, i2c-brcmstb (ddc0/ddc1) on the Pi 4 and 5.
 # Without them vc4 never creates /dev/dri/card*, after already displacing the firmware
 # framebuffer, so the screen freezes on the boot console.
+# Bluetooth: hci_uart binds the on-board radio (with btbcm and the firmware in
+# /lib/firmware/brcm). cmac must load first: the kernel sets up pairing crypto
+# (AES-CMAC) when the radio registers and cannot load it later without modprobe,
+# and without it LE pairing is off ("Unable to create CMAC crypto context").
+# Secure Connections pairing makes an ECDH key pair from the kernel's default
+# random number generator, drbg (HMAC-SHA512, seeded by jitterentropy_rng,
+# which hashes with SHA-3); without them the kernel answers every LE pairing
+# with "unspecified reason".
+# uhid lets pi/src/bluetooth.cpp create the HID device for each LE device; hidp
+# runs classic HID devices; hid-apple and hid-magicmouse drive Apple's keyboards
+# and Magic Mouse. pwm-fan runs the Pi 5 fan by temperature instead of full speed.
 WANTED = ["nls_iso8859-1", "i2c-bcm2835", "i2c-brcmstb", "vc4", "snd-soc-hdmi-codec", "snd-bcm2835", "snd-usb-audio", "xpad", "hid-sony",
-          "hid-playstation", "hid-nintendo", "hid-microsoft", "gpio_keys"]
+          "hid-playstation", "hid-nintendo", "hid-microsoft", "gpio_keys", "sha512", "sha3_generic",
+          "jitterentropy_rng", "drbg", "cmac", "hci_uart", "uhid", "hidp",
+          "hid-apple", "hid-magicmouse", "pwm-fan"]
 
 
 def norm(name):

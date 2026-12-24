@@ -7,7 +7,7 @@ This guide builds the FM-16 OS image on a Mac and writes it to a microSD card fo
 - A Mac with the [desktop prerequisites](../BUILDING.md#build-and-launch-on-macos) installed.
 - A microSD card of 2 GB or more. **Writing the image erases everything on it.**
 - A 64-bit Raspberry Pi: a Pi 5 (verified on hardware, full speed), Pi 4 or Pi 3 (tested only in QEMU). See [Supported boards](README.md#supported-boards).
-- An HDMI display and a USB keyboard. A mouse and a gamepad are optional.
+- An HDMI display and a USB keyboard. A mouse and a gamepad are optional. Bluetooth controllers, keyboards and mice, such as Xbox and PlayStation controllers, pair from the FM-16 menu under **Bluetooth devices** (see [the README](README.md#bluetooth-devices)).
 
 ## 1. Build the image
 

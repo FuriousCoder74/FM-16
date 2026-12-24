@@ -1,6 +1,8 @@
 // PID 1 for FM-16 OS: bring up the kernel interfaces, load drivers, mount the
 // boot partition and supervise the emulator until the user powers off.
 #include "host.hpp"
+#include "display.hpp"
+#include "splash.hpp"
 #include <cerrno>
 #include <csignal>
 #include <cstring>
@@ -25,7 +27,14 @@ void onSignal(int sig) { request = sig; }
 
 void say(const char *text) {
     // Before the boot partition is mounted, only the console sees progress.
+    // Back to the text console, which the logo hid.
+    consoleGraphics(false);
     write(2, text, strlen(text));
+}
+
+// The logo, with the console in graphics mode so kernel messages cannot draw over it.
+void splash() {
+    if (splashFramebuffer("/dev/fb0")) consoleGraphics(true);
 }
 
 void loadModules() {
@@ -121,7 +130,10 @@ int initMain() {
         dup2(console, 2);
         if (console > 2) close(console);
     }
-    say("\nFM-16 OS starting\n");
+    // The FM-16 logo in place of a blank screen, on the framebuffer the
+    // firmware handed over; drawn again below once the display driver has
+    // replaced it, until the emulator puts up its own.
+    splash();
     sethostname("fm16", 4);
     // Ctrl+Alt+Del and the kernel's power-key path become signals to this process.
     reboot(RB_DISABLE_CAD);
@@ -130,6 +142,7 @@ int initMain() {
     for (int sig : {SIGINT, SIGTERM, SIGUSR1, SIGUSR2, SIGPWR}) sigaction(sig, &sa, nullptr);
 
     loadModules();
+    splash();
     bool mounted = mountBoot();
     if (mounted) {
         mkdir(savesDir, 0755);
