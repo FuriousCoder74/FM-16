@@ -128,6 +128,16 @@ add_test(NAME storage COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/t
 add_test(NAME graphics COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/graphics.py)
 add_test(NAME audio COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/audio.py)
 add_subdirectory(demos/tidepool)
+set(apex_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/apex)
+set(apex_sources main.asm vars.inc game.inc road.inc sprites.inc hud.inc sound.inc strings.inc
+ assets.py build.py)
+list(TRANSFORM apex_sources PREPEND ${apex_dir}/)
+add_custom_command(OUTPUT Apex.f32
+ COMMAND Python3::Interpreter ${apex_dir}/build.py --out apex --disk Apex.f32
+ DEPENDS ${apex_sources} sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/furypack.py sdk/furydisk.py
+ sdk/outputs.py spec/contract.py VERBATIM)
+add_custom_target(apex ALL DEPENDS Apex.f32)
+add_test(NAME apex COMMAND Python3::Interpreter ${apex_dir}/checks.py ${CMAKE_CURRENT_BINARY_DIR})
 set(paint_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/prismpaint)
 add_custom_command(OUTPUT frames.art scene.map mix.lut paint.pal
  COMMAND Python3::Interpreter ${paint_dir}/assets.py . demos/tidepool/sea.pal
