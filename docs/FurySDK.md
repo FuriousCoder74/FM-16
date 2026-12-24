@@ -45,6 +45,7 @@ Mount the image using **Disk → Mount FuryDisk…** in the Mac app and restart.
 | `build/CloverSampler.f32` | [Native recorder](audio/CloverSampler.md) for the FuryLink Mono Sampler. M toggles monitoring, R records, Space finishes, P previews and S saves the selection to a writable copy. |
 | `build/PrismPaint.f32` | [Paint](studio/11-PrismPaint.md) and [native Studio programs](studio/12-Native.md). Use a writable copy. |
 | `build/Tidepool.f32` | Move the skiff with **A/D**, **←/→** or keypad **4/6**. The music plays once. The water and skiff continue moving. [Listen to the six-second guest capture](audio/tidepool.wav), including the startup chime. |
+| `build/Apex.f32` | [Apex Circuit](../demos/apex/README.md), a pseudo-3D racer. Steer with the arrows, Up accelerates, Space shifts gear. Qualify, then race three laps. The road is tilemap 0 with one inverse matrix per line. |
 
 ![Tidepool rendered by the emulated Prism display](tidepool.png)
 
