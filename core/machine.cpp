@@ -8,6 +8,9 @@ std::vector<Byte> file(const std::string &path) {
     return {std::istreambuf_iterator<char>(f), {}};
 }
 void Machine::run(Tick n) {
+    // Countdowns replace per-tick 64-bit modulos. Only ++ticks below changes ticks.
+    unsigned toLine = unsigned((1000 - ticks % 1000) % 1000);
+    unsigned toFrame = unsigned(400000 - ticks % 400000) - 1;
     while (n--) {
         if (!external.empty() || repeating)
             deliver();
@@ -22,7 +25,8 @@ void Machine::run(Tick n) {
                 effectWrites.pop_front();
             }
         }
-        scan();
+        scan(!toLine);
+        toLine = toLine ? toLine - 1 : 999;
         arbitrate();
         for (int k = 0; k < 2; k++) {
             auto &t = timers[k];
@@ -34,8 +38,13 @@ void Machine::run(Tick n) {
         }
         devices();
         step(ticks & 1);
-        if (++ticks % 400000 == 0)
+        ++ticks;
+        if (toFrame)
+            --toFrame;
+        else {
+            toFrame = 399999;
             event(128);
+        }
         if ((phase += 22050) >= 24000000) {
             phase -= 24000000;
             sampleInputs();

@@ -1,8 +1,8 @@
 #include "affine.hpp"
 namespace fm {
-void Machine::scan() {
+void Machine::scanLine() {
     auto &d = video;
-    if (ticks % 1000 == 0) {
+    {
         int line = ticks / 1000 % 400;
         reg(LINE) = line;
         if (line == reg(SCAN))
@@ -45,12 +45,6 @@ void Machine::scan() {
         std::copy_n(row, 640, output);
         overlay(line, output);
     }
-    reserved[2] = d.budget || d.phase || (reg(GPU) == 1 && ticks % 4 != 3);
-    if (d.budget)
-        --d.budget;
-    else if (reserved[2] && reg(GPU) == 1)
-        render();
-    reserved[4] = reg(GPU) == 1 && d.fetched == 10 && d.cmd[0] == 3;
 }
 bool Machine::raster(int line, const Byte **matrices) {
     unsigned slots = reg(RASTER_SLOTS);

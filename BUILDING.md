@@ -55,6 +55,10 @@ Use the repository's `build/` directory for all current outputs. The release pre
 
 The last command is Mac-only. The bundle includes the ROM. The Orbit, CloverTracker and CloverSampler disks are in `build/`. The native window shows only the guest display. Use the menu bar for host controls.
 
+## Raspberry Pi image
+
+`python3 pi/build.py` builds FM-16 OS, a bootable microSD image for Raspberry Pi 3, 4 and 5. It needs `brew install zig mtools` in addition to the macOS prerequisites. See [FM-16 OS](pi/README.md#build).
+
 ## Optional components
 
 The compiler test is enabled when Clang can emit MSP430 LLVM IR. See [FuryCC](docs/FuryCC.md). [Reef](demos/reef/README.md#build) is a separate build that also requires Pillow and NumPy. It is absent from the default disk set.

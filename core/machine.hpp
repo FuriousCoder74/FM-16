@@ -106,9 +106,25 @@ struct Machine {
     Tick stateHash();
     void saveState(const std::string &path);
     void loadState(const std::string &path);
-    void step(int);
+    // Per-tick entry points. The inline fast paths skip the out-of-line
+    // bodies on ticks where they would return without changing state.
+    void step(int i) {
+        auto &c = cpu[i];
+        if (c.stage == Stopped || c.stage == Bus)
+            return;
+        if (c.stage == Execute && !c.blocked && c.delay > 1) {
+            --c.delay;
+            return;
+        }
+        execute(i);
+    }
+    void execute(int);
     void grant(int);
-    void arbitrate();
+    void arbitrate() {
+        if (active || cpu[0].stage == Bus || cpu[1].stage == Bus)
+            arbitrateBus();
+    }
+    void arbitrateBus();
     void trap(int, int, int = 0);
     void push(int, int);
     bool executable(Addr p) const {
@@ -200,7 +216,20 @@ struct Machine {
     void layers(int, int, Word *, const Byte *const *);
     bool raster(int, const Byte **);
     void overlay(int, Word *);
-    void scan();
+    void scan() { scan(ticks % 1000 == 0); }
+    // run() tracks line starts with a countdown. lineStart == (ticks % 1000 == 0).
+    void scan(bool lineStart) {
+        auto &d = video;
+        if (lineStart)
+            scanLine();
+        reserved[2] = d.budget || d.phase || (reg(GPU) == 1 && ticks % 4 != 3);
+        if (d.budget)
+            --d.budget;
+        else if (reserved[2] && reg(GPU) == 1)
+            render();
+        reserved[4] = reg(GPU) == 1 && d.fetched == 10 && d.cmd[0] == 3;
+    }
+    void scanLine();
     void render();
     bool peripheral(Addr, bool, Word &);
     std::deque<Word> keys, links[4];

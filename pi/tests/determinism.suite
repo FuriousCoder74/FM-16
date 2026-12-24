@@ -1,0 +1,69 @@
+# FM-16 determinism suite. pi/tools/determinism.py runs it to compare emulator
+# builds (old core against new, arm64 against x86_64, Raspberry Pi against
+# desktop). FM-16 OS runs it with "selftest = quick" or "selftest = full".
+#
+# Each scenario hashes the complete machine state and all audio output at every
+# checkpoint, so a timing difference anywhere shows up at the first checkpoint
+# after it. 24,000,000 ticks are one emulated second.
+#
+# Columns:
+#   name      unique scenario name
+#   program   ROM image: furyos.bin, or a bare test program from tests/*.asm
+#   disk      disk image, or - for none
+#   mode      rw (guest writes land in the image, which is hashed), ro, or -
+#   input     recorded events (fm16 --replay format), fuzz:SEED for a
+#             reproducible generated player, or - for none
+#   ticks     run length
+#   every     checkpoint interval
+#   tier      quick (runs on a Pi in a few minutes) or full
+#
+# Program, disk and event files are looked up by name in build/, the image's
+# FM16/Disks staging folder, and the repository.
+
+# --- CPU, multicore pipes and blocking -----------------------------------------
+cpu-basic          basic.bin     -               -   -                              200000      20000      quick
+pipes-dual         dual.bin      -               -   -                              2400000     200000     quick
+# --- DMA: four simultaneous channels, pipe handoff, CPU bus contention ----------
+dma-transfer       transfer.bin  -               -   -                              600000      20000      quick
+dma-overlay        overlay.bin   -               -   -                              72000000    4800000    quick
+# --- Prism: LUT, shapes, blitter -------------------------------------------------
+prism-lut          lut.bin       -               -   -                              9600000     400000     quick
+prism-shapes       shapes.bin    -               -   -                              4800000     400000     quick
+prism-blitter      furyos.bin    Prism.f32       ro  -                              72000000    4800000    quick
+# --- Raster interrupts, frame boundaries, video under joystick input ------------
+raster-interrupt   interrupt.bin -               -   -                              2400000     100000     quick
+raster-display     display.bin   -               -   pi/tests/display.events        2400000     100000     quick
+# --- FuryLink loopback, media, cards ---------------------------------------------
+link-loopback      loopback.bin  -               -   -                              2400000     200000     quick
+link-media         media.bin     -               -   -                              4800000     400000     quick
+link-diagnostics   furyos.bin    Diagnostics.f32 ro  tests/links.events             72000000    4800000    quick
+# --- Clover sample playback, effects, score ---------------------------------------
+clover-score       furyos.bin    CloverScore.f32 ro  -                              144000000   4800000    quick
+clover-firefly     furyos.bin    Firefly.f32     rw  -                              240000000   12000000   full
+clover-undertow    furyos.bin    Undertow.f32    rw  -                              240000000   12000000   full
+# --- Disk writes and persistence (rw images are part of the state hash) --------
+disk-services      furyos.bin    Services.f32    rw  -                              72000000    4800000    quick
+orbit-replay       furyos.bin    Orbit.f32       rw  demos/orbit.events             72000000    4800000    quick
+# --- Recorded play ------------------------------------------------------------------
+reef-diskload      furyos.bin    Reef.f32        rw  demos/reef/diskload.events     120000000   12000000   quick
+reef-reel          furyos.bin    Reef.f32        rw  demos/reef/reel.events         480000000   24000000   full
+reef-harbor        furyos.bin    Reef.f32        rw  demos/reef/harbor.events       480000000   24000000   full
+reef-sink          furyos.bin    Reef.f32        rw  demos/reef/sink.events         2500000000  48000000   full
+reef-campaign      furyos.bin    Reef.f32        rw  demos/reef/campaign.events     10400000000 96000000   full
+# --- Every library disk under a reproducible generated player -------------------
+fuzz-furyos        furyos.bin    -               -   fuzz:1                         480000000   24000000   full
+fuzz-benchmark     furyos.bin    Benchmark.f32   rw  fuzz:2                         480000000   24000000   full
+fuzz-cloversampler furyos.bin    CloverSampler.f32 rw fuzz:3                        480000000   24000000   full
+fuzz-clovertracker furyos.bin    CloverTracker.f32 rw fuzz:4                        480000000   24000000   full
+fuzz-diagnostics   furyos.bin    Diagnostics.f32 rw  fuzz:5                         480000000   24000000   full
+fuzz-furycamera    furyos.bin    FuryCamera.f32  rw  fuzz:6                         480000000   24000000   full
+fuzz-furyedit      furyos.bin    FuryEdit.f32    rw  fuzz:7                         480000000   24000000   full
+fuzz-furynet       furyos.bin    FuryNet.f32     rw  fuzz:8                         480000000   24000000   full
+fuzz-furyscan      furyos.bin    FuryScan.f32    rw  fuzz:9                         480000000   24000000   full
+fuzz-furyterminal  furyos.bin    FuryTerminal.f32 rw fuzz:10                        480000000   24000000   full
+fuzz-orbit         furyos.bin    Orbit.f32       rw  fuzz:11                        480000000   24000000   full
+fuzz-prism         furyos.bin    Prism.f32       rw  fuzz:12                        480000000   24000000   full
+fuzz-prismpaint    furyos.bin    PrismPaint.f32  rw  fuzz:13                        480000000   24000000   full
+fuzz-reef          furyos.bin    Reef.f32        rw  fuzz:14                        480000000   24000000   full
+fuzz-splashdown    furyos.bin    Splashdown.f32  rw  fuzz:15                        480000000   24000000   full
+fuzz-tidepool      furyos.bin    Tidepool.f32    rw  fuzz:16                        480000000   24000000   full

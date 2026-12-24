@@ -38,7 +38,18 @@ open build/FM-16.app
 
 Press **⌘O**, choose `build/Orbit.f32` and press **⌘R** to boot. Fly with **WASD** and hold **Space** over a star. To keep saves, copy the disk outside `build/` and enable writes when mounting the copy.
 
-The Windows and macOS emulators share the C++20 core and [headless CLI](BUILDING.md#headless-development). Native FuryStudio is macOS-only. Linux support is unverified.
+The Windows and macOS emulators share the C++20 core and [headless CLI](BUILDING.md#headless-development). Native FuryStudio is macOS-only. Linux desktop support is unverified; [FM-16 OS](pi/README.md) runs the core on Linux on Raspberry Pi.
+
+## Raspberry Pi
+
+FM-16 OS boots a 64-bit Raspberry Pi from a microSD card straight to the FuryOS READY prompt, with every disk one keystroke away in an on-screen library. It is verified on a Raspberry Pi 5 at full speed; the Pi 4 and Pi 3 are tested only in QEMU (see [Supported boards](pi/README.md#supported-boards)). On macOS run
+
+```sh
+brew install zig mtools
+python3 pi/build.py
+```
+
+Write `build-pi/FM-16-OS-RaspberryPi.img` to a card with Raspberry Pi Imager. See [Install FM-16 OS](pi/INSTALL.md) for step-by-step instructions and [FM-16 OS](pi/README.md) for controls, settings and how it works.
 
 ## Two ways to see Prism3D
 

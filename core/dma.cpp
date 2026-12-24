@@ -81,10 +81,7 @@ void Machine::start(int k) {
     d.status |= 1;
     active |= 1u << k;
 }
-void Machine::arbitrate() {
-    bool first = cpu[0].stage == Bus, second = cpu[1].stage == Bus;
-    if (!active && !first && !second)
-        return;
+void Machine::arbitrateBus() {
     // Bits 0 and 1 request CPU access. Each DMA channel has separate
     // source and destination bits so one stalled bus cannot lock another.
     unsigned req[10]{};
