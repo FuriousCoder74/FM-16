@@ -27,6 +27,14 @@ jobs:
         env:
           PYTHONUNBUFFERED: '1'
         run: python demos/reef/windows.py --check
+      - name: Build and check LOW VISIBILITY
+        env:
+          CLANG: ${{ github.workspace }}/build/llvm/bin/clang.exe
+        shell: bash
+        run: |
+          python demos/low_visibility/build.py
+          python sdk/furydisk.py check build/LOWVIS.f32
+          python demos/low_visibility/checks.py
       - uses: actions/upload-artifact@v4
         with:
           name: FM-16-windows-x64
@@ -37,6 +45,7 @@ jobs:
             build/furyos.bin
             build/*.f32
             build/Reef.f32.sha256
+            build/LOWVIS.f32.sha256
             build/benchmark/disk.f32
             LICENSE
             THIRD_PARTY_NOTICES.md

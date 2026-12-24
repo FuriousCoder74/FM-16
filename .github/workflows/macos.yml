@@ -57,6 +57,11 @@ jobs:
           python sdk/furydisk.py check build/Reef.f32
           (cd build && shasum -a 256 -c Reef.f32.sha256)
           python demos/reef/checks.py
+      - name: Build and check LOW VISIBILITY
+        run: |
+          python demos/low_visibility/build.py
+          python sdk/furydisk.py check build/LOWVIS.f32
+          python demos/low_visibility/checks.py
       - name: Package both unsigned app bundles
         working-directory: build
         run: |
@@ -72,6 +77,7 @@ jobs:
             build/FuryStudio.zip
             build/*.f32
             build/Reef.f32.sha256
+            build/LOWVIS.f32.sha256
             build/benchmark/disk.f32
             LICENSE
             THIRD_PARTY_NOTICES.md

@@ -243,6 +243,7 @@ target_link_libraries(imaging_checks PRIVATE machine)
 add_dependencies(imaging_checks furyos FuryCamera FuryScan)
 add_test(NAME furylink_imaging COMMAND imaging_checks)
 add_test(NAME capture_export COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tests/capture.py)
+
 # FM-16 OS (pi/): disk persistence under simulated SD card failures.
 find_package(Threads REQUIRED)
 add_executable(pi_saver_checks pi/tests/saver.cpp)
@@ -253,3 +254,21 @@ add_test(NAME pi_saver COMMAND pi_saver_checks)
 add_executable(pi_input_checks pi/tests/held.cpp)
 target_include_directories(pi_input_checks PRIVATE pi/src)
 add_test(NAME pi_input COMMAND pi_input_checks)
+
+# Standalone FuryASM demo and native acceptance pilot.
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/Prism3D.f32
+ COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/demos/prism3d/build.py --output ${CMAKE_CURRENT_BINARY_DIR}
+ DEPENDS demos/prism3d/build.py demos/prism3d/assets.py demos/prism3d/main.asm
+ demos/prism3d/scenes.asm sdk/prism3d/generate.py sdk/prism3d/math.asm
+ sdk/prism3d/geometry.asm sdk/prism3d/raster.asm sdk/prism3d/layout.asm
+ sdk/prism3d/floor.asm sdk/disk.py sdk/boot.py sdk/furyasm.py spec/contract.py
+ VERBATIM)
+add_custom_target(prism3d DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/Prism3D.f32)
+add_executable(prism3d_checks tests/prism3d.cpp)
+target_link_libraries(prism3d_checks PRIVATE machine)
+add_dependencies(prism3d_checks prism3d furyos)
+add_test(NAME prism3d_native COMMAND prism3d_checks)
+add_executable(prism3d_library_checks tests/prism3d_library.cpp)
+target_link_libraries(prism3d_library_checks PRIVATE machine)
+add_dependencies(prism3d_library_checks prism3d)
+add_test(NAME prism3d_library COMMAND prism3d_library_checks)
