@@ -114,9 +114,13 @@ with tempfile.TemporaryDirectory(dir=o) as folder:
         "sale", src, here / "harbor.events", 320, ["--save-copy", written, "--audio", o / "harbor.wav"]
     )
     played = bytearray(written.read_bytes())
+    # New Game seeds the fishing targets from the title frame (files.h).
+    # Check the first checkpoint before looking for the later harbor save.
+    initial = readslot(played, 1)
+    assert initial[2] == 1
+    assert initial[29] == 422, f"Reef replay start drifted: expected seed 422, got {initial[29]}"
     s = readslot(played, 0)
     assert s[2] == 2 and s[7:10] == (3, 5, 3) and s[15:18] == (1, 23, 48) and not s[200]
-    assert readslot(played, 1)[2] == 1
     print("Native snapper sale, buoy purchase and generation 2 commit OK")
     events = temp / "continue.events"
     events.write_text("110000000 key 50 1\n112000000 key 50 0\n")
