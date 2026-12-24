@@ -32,6 +32,7 @@ venv/
 
 # Local media, captures and profiling
 *.[fF]32
+*.[fF]256
 *.[fF][mM][sS][tT][aA][tT][eE]
 *.trace
 *.profraw

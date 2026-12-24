@@ -32,6 +32,10 @@ def resolve(moddir):
         order.append(path)
     for name in WANTED:
         visit(byname[norm(name)])
+    # Some kernel builds include SCSI and mass storage statically.
+    for name in ("scsi_mod","sd_mod","usb-storage","uas","vfat"):
+        if norm(name) in byname:
+            visit(byname[norm(name)])
     return order
 
 

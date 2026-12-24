@@ -210,18 +210,7 @@ ld r0,[r2]
 ldi r1,0x4616
 cmp r0,r1
 jnz no_program
-ld r0,[r2],2
-ld r1,[r12],MEDIA_GEN-MODEL
-cmp r0,r1
-jnz no_program
-ld r0,[r2],58
-test r0,r0
-jz diskload
-ld r0,[r2],44
-st r0,[r2],24
-ldi r10,session+8
-ldi r11,19
-jmp fs_run
+jmp repeat_program
 no_program:
 ldi r10,nothing_loaded&65535
 jmp report

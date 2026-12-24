@@ -30,7 +30,7 @@ static void replay(Machine &m, const std::string &name) {
             e.kind=Input::Clock;
         else if (kind=="pcm" && unsigned(e.a)<4 && unsigned(e.b)<256)
             e.kind=Input::PCM;
-        else if (kind=="card" && unsigned(e.a)<4 && e.b>=3 && e.b<=7)
+        else if (kind=="card" && unsigned(e.a)<4 && e.b>=3 && e.b<=8)
             e.kind=Input::CardPlug;
         else if (kind=="line" && unsigned(e.a)<4 && unsigned(e.b)<2)
             e.kind=Input::Line;
@@ -111,7 +111,7 @@ static void renderAudio(Machine &m, Tick ticks, const std::string &name) {
 int main(int argc, char **argv) {
     const bool help = argc == 2 && std::string(argv[1]) == "--help";
     if (argc < 3 || argc % 2 == 0) {
-        std::cerr << "fm16 rom.bin ticks [--disk image.f32] [--replay events.txt] [--record new.txt] [--require pram] [--trace "
+        std::cerr << "fm16 rom.bin ticks [--disk image.f32] [--link1 image.f32] [--link2-rw working.f256] [--replay events.txt] [--record new.txt] [--require pram] [--trace "
                      "trace.txt] [--frame screen.ppm] [--save-copy new.f32] [--audio output.wav] [--output-filter 8000|off|6000|7000|9000]\n";
         return help ? 0 : 2;
     }
@@ -121,7 +121,9 @@ int main(int argc, char **argv) {
         std::map<std::string, std::string> options;
         for (int i = 3; i < argc; i += 2) {
             std::string key = argv[i];
-            if (key != "--disk" && key != "--save-copy" && key != "--trace" &&
+            bool drive = key.starts_with("--link") && key.size()>=7 && key[6]>='1' && key[6]<='4'
+                && (key.size()==7 || key.substr(7)=="-rw");
+            if (!drive && key != "--disk" && key != "--save-copy" && key != "--trace" &&
                 key != "--frame" && key != "--require" && key != "--record" && key != "--replay" && key != "--audio" && key != "--output-filter")
                 throw std::runtime_error("unknown option " + key);
             if (!options.emplace(key, argv[i+1]).second)
@@ -139,6 +141,18 @@ int main(int argc, char **argv) {
         for (auto key : {"--disk", "--replay"})
             if (options.contains(key))
                 paths.emplace_back(options.at(key));
+        for (const auto &[key,path] : options) {
+            if (!key.starts_with("--link")) continue;
+            int k=key[6]-'1';
+            if (m.attached[k]) throw std::runtime_error("duplicate slot");
+            for (const auto &other:paths)
+                if (fs::equivalent(path,other)) throw std::runtime_error("duplicate image");
+            paths.emplace_back(path);
+            m.installCard(k,Machine::FuryDrive);
+            m.drives[k].model=fs::file_size(path)==268435456 ? 2 : 1;
+            if (!m.mountDrive(k,fs::path(path),key.ends_with("-rw")))
+                throw std::runtime_error("cannot mount FuryDrive image");
+        }
         for (auto key : {"--save-copy", "--record", "--trace", "--frame", "--audio"}) {
             if (!options.contains(key))
                 continue;
@@ -182,6 +196,8 @@ int main(int argc, char **argv) {
             m.run(ticks);
         if (options.contains("--require") && (options.at("--require")!="pram" || !m.fetchedProgram))
             throw std::runtime_error("expected Core 0 to fetch from PRAM");
+        for (auto &drive : m.drives)
+            if (!drive.flush()) throw std::runtime_error("FuryDrive flush failed");
         if (writable)
             saveCopy(m, options.at("--save-copy"));
         std::cout << "ticks " << m.ticks << " samples " << m.samples << "\n";

@@ -25,7 +25,8 @@ words('colors',palette)
 bayer=[[0,8,2,10],[12,4,14,6],[3,11,1,9],[15,7,13,5]]
 bar=[]
 for row in bayer:
-    for x in range(640):
+    # Dither repeats every 32 pixels with a palette increment of three.
+    for x in range(32):
         n=x*60
         bar.append(4+n//640+(n%640>row[x%4]*40))
 words('spectrum',[a+256*b for a,b in zip(bar[::2],bar[1::2])])
@@ -43,13 +44,21 @@ for i in range(32,96):
     for row in bytes.fromhex(glyphs.get(chr(i),'00'*7)+'00'):
         font.extend([0]+[(row>>j)&1 for j in reversed(range(5))]+[0,0])
 words('font',[a+256*b for a,b in zip(font[::2],font[1::2])])
-# Two identical indexed pixels per word. POST draws each title row twice.
-title=[]
-for y in range(8):
-    for ch in 'FM-16':
-        start=(ord(ch)-32)*64+y*8
-        title.extend(pixel*257 for pixel in font[start:start+8])
-words('machine_title',title)
+# Pack the white artwork into 1 bit/pixel. Only regenerating assets.inc
+# needs ImageMagick. The six solid stripe segments use separate palette slots.
+import subprocess
+source = Path(__file__).resolve().parents[1] / 'docs/branding/FM-16 retro startup wordmark-3.png'
+mask = subprocess.check_output([
+    'magick', str(source), '-crop', '2063x378+64+158', '+repage',
+    '-resize', '112x20!', '-colorspace', 'gray', '-threshold', '50%',
+    '-depth', '1', 'gray:-'])
+assert len(mask) == 20*14
+words('machine_title', [256*a+b for a,b in zip(mask[::2],mask[1::2])])
+words('logo_colors', [0xffff,0xf800,0xfc80,0xffe0,0x07e0,0x07ff,0x001f])
+stripe = [66 + x*6//112 for x in range(112)]
+words('logo_stripe', [a+256*b for a,b in zip(stripe[::2],stripe[1::2])])
+words('nibbles', [65*((n>>bit)&1)+65*256*((n>>(bit-1))&1)
+                  for n in range(16) for bit in (3,1)])
 from indicators import indicators
 out.append('.org 0xf04000')
 icons = bytes(indicators())

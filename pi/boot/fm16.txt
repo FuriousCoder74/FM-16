@@ -30,3 +30,9 @@ show_speed = no
 
 # CPU frequency governor. "performance" keeps the cores at full speed.
 cpu_governor = performance
+
+# Optional FuryDrive images. R in the port menu inserts or ejects.
+# 0 uses FM16/LINKn.F256 on SD. 1-4 selects a USB HD port (FURYHD.F256).
+usb_hd_port = 0
+# Enable only for working copies. Writes go directly to mounted images.
+furydrive_writes = no

@@ -1,5 +1,36 @@
 # FM-16 FuryLink peripherals
 
+## FuryDrive F32 and HD-256
+
+Install either card in a free Hardware → FuryLink slot. Insert an existing
+image from that slot menu. On Mac, **New FuryDrive Image…** creates blank
+writable media. On Windows use the [SDK](FurySDK.md#furydrive-images) to
+create an HD. Choose read-only access for originals. Eject before changing
+cards. From [FuryOS](FuryOS.md#working-with-several-disks), use `VOLUMES`
+to see mounted names.
+
+Both cards have ID 8, maker 4616 hex, revision 1 and caps 3. They share
+the existing bus grant every six master ticks. F32 has 65,536 sectors,
+a 30 ms seek and a 512 KiB/s ceiling. HD-256 has 524,288 sectors, an
+8 ms seek and a 2 MiB/s ceiling. Sequential commands can skip seek.
+Both use 512-byte sectors, low byte first and 256-word FIFOs.
+
+| Slot offset, hex | Field |
+|---|---|
+| 40–46 | Type (0 empty, 1 F32, 2 HD), sector bytes, capacity low and high |
+| 48–4C | LBA low and high, count in sectors |
+| 4E | Present, writable, busy, done, error, RX ready, TX ready, dirty in bits 0–7 |
+| 50–52 | Error, completed sectors |
+| 54–58 | Generation low and high, free TX words |
+
+Use [generated symbols](Reference.md) such as `L0_FD_LBA_LO`. CMD values
+1–7 reset, identify, read, write, flush, abort and eject. Errors 1–8 mean
+invalid parameters, absent media, busy, protected, out of range, aborted,
+removed or I/O failure. DMA uses a fixed IN source or OUT destination.
+Check both DMA and drive completion plus generation. Read completion waits
+for FIFO drain. Writes commit whole sectors. FLUSH forces host synchronization.
+Synchronous host I/O can delay wall-clock execution without changing guest time.
+
 ## Windows
 
 In `build\FM-16.exe`, open **Hardware** and choose one of the four FuryLink slots. Select a device to install or replace it, or choose **Uninstall Hardware** to free the slot. The slot label shows the current device. Changes take effect immediately. Reboot preserves the configuration, and closing the emulator clears it.

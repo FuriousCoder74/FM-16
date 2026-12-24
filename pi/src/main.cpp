@@ -6,6 +6,7 @@
 #include "audio.hpp"
 #include "display.hpp"
 #include "host.hpp"
+#include "furydrive.hpp"
 #include "input.hpp"
 #include "keymap.hpp"
 #include "saver.hpp"
@@ -35,19 +36,23 @@ volatile sig_atomic_t terminate;
 constexpr int ports = 4;
 constexpr Word loopback = 1, sampler = 2;
 constexpr const char *deviceNames[] = {"EMPTY",   "LOOPBACK", "MONO SAMPLER", "SERIAL MODEM",
-                                       "PRINTER", "SCANNER",  "CAMERA",       "ETHERNET"};
+                                       "PRINTER", "SCANNER",  "CAMERA",       "ETHERNET", "FURYDRIVE F32", "FURYDRIVE HD-256"};
 
 Word deviceAt(const Machine &m, int port) {
     if (!m.attached[port]) return 0;
     if (m.samplers[port].installed) return sampler;
     auto id = m.cards[port].id;
+    if (id==Machine::FuryDrive && m.drives[port].model==2) return id+1;
     return id ? id : loopback;
 }
 
 void configure(Machine &m, int port, Word id) {
     if (id <= loopback) m.attach(port, id == loopback);
     else if (id == sampler) m.installSampler(port);
-    else m.installCard(port, id);
+    else if (id==Machine::FuryDrive+1) {
+        m.installCard(port,Machine::FuryDrive);
+        m.drives[port].model=2;
+    } else m.installCard(port, id);
 }
 
 // Shows frames on a separate thread: a hardware page flip can wait for vblank.
@@ -172,6 +177,8 @@ public:
 
 private:
     Settings settings;
+    UsbDrive usb;
+    std::string driveError;
     std::vector<Byte> rom;
     std::unique_ptr<Machine> machine;
     std::unique_ptr<Display> display;
@@ -261,6 +268,8 @@ void App::restart() {
         for (int port = 0; port < ports; ++port) {
             if (!machine->attached[port]) continue;
             configure(*fresh, port, deviceAt(*machine, port));
+            fresh->drives[port]=std::move(machine->drives[port]);
+            fresh->drives[port].sequential=~Addr{};
             auto &card = machine->cards[port];
             if (card.offline) fresh->lineState(port, true);
             fresh->cards[port].printed = std::move(card.printed);
@@ -278,7 +287,10 @@ void App::restart() {
 // report whether everything the guest wrote is now on the card. A failed
 // earlier attempt is retried even if the guest has not written since.
 bool App::flush(bool wait) {
-    if (mountedPath.empty() || !saver.tracking()) return true;
+    driveError.clear();
+    for (int k=0;k<ports;++k)
+        if (!machine->drives[k].flush()) driveError="furydrive "+std::to_string(k+1)+" flush failed";
+    if (mountedPath.empty() || !saver.tracking()) return driveError.empty();
     auto &disk = machine->disk;
     if (disk.dirty || saver.status().failed) {
         saver.submit(disk.image);
@@ -287,7 +299,7 @@ bool App::flush(bool wait) {
     }
     if (!wait) return true;
     saver.wait();
-    return saver.status().clean();
+    return driveError.empty() && saver.status().clean();
 }
 
 // Run an action that closes or replaces the mounted disk only once its
@@ -309,7 +321,7 @@ void App::showSaveFailed() {
     log("save of %s failed before \"%s\": %s", mountedPath.c_str(), afterSaveLabel.c_str(), st.error.c_str());
     menu = Menu{};
     menu.title = "SAVE FAILED";
-    auto detail = st.error.substr(0, 56);
+    auto detail = driveError.empty() ? st.error.substr(0, 56) : driveError;
     menu.message = upper("sd card: " + detail);
     menu.items = {"RETRY SAVE", "GO BACK (CHANGES KEPT IN MEMORY)", upper(afterSaveLabel + " without saving")};
     menu.footer = "ENTER SELECT   ESC BACK";
@@ -612,10 +624,15 @@ void App::open(Screen s) {
             auto id = deviceAt(*machine, p);
             std::string label = "port " + std::to_string(p + 1) + ": " + deviceNames[id];
             auto &card = machine->cards[p];
+            if (card.id==Machine::FuryDrive) {
+                auto &d=machine->drives[p];
+                label+=!d.type ? " empty" : d.writable ? " rw" : " ro";
+                if (d.dirty) label+=" *";
+            }
             if (card.offline) label += card.id == Machine::Printer ? "  (no paper)" : "  (offline)";
             menu.items.push_back(label);
         }
-        menu.footer = "left right change device   r line   esc back";
+        menu.footer = "left right device   r line or insert/eject   esc back";
         menu.message = "changes take effect now";
         break;
     case Screen::Settings: {
@@ -674,7 +691,22 @@ void App::menuKey(int code) {
                 open(Screen::Library);
             });
         } else if (screen == Screen::Ports) {
-            machine->lineState(menu.selected, !machine->cards[menu.selected].offline);
+            int k=menu.selected;
+            auto &d=machine->drives[k];
+            if (machine->cards[k].id==Machine::FuryDrive) {
+                bool writable=settings.flag("furydrive_writes",false);
+                if (d.type) {
+                    if (!machine->ejectDrive(k)) say("busy or flush failed");
+                    else if (usb.port==k && !usb.release()) say("usb unmount failed");
+                    else say("ejected");
+                } else if (d.model==2 && settings.number("usb_hd_port",0)==k+1) {
+                    say(usb.insert(*machine,k,writable));
+                } else {
+                    auto name="LINK"+std::to_string(k+1)+(d.model==2 ? ".F256" : ".F32");
+                    auto path=std::filesystem::path(homeDir)/name;
+                    if (!machine->mountDrive(k,path,writable)) say("check FM16/"+name);
+                }
+            } else machine->lineState(k,!machine->cards[k].offline);
             int keep = menu.selected;
             open(Screen::Ports);
             menu.selected = keep;
@@ -725,6 +757,7 @@ void App::choose(int index, int direction) {
         });
         break;
     case Screen::Ports: {
+        if (machine->drives[index].type) { say("eject first with r"); return; }
         Word id = deviceAt(*machine, index);
         int count = int(std::size(deviceNames));
         id = Word(((id + (direction ? direction : 1)) % count + count) % count);
@@ -950,6 +983,8 @@ int App::run(bool haveBoot) {
             ++meterFrames;
         }
         if (t - meterStart >= 1) {
+            auto notice=usb.poll(*machine);
+            if (!notice.empty()) say(notice);
             speed = int(std::lround(meterFrames * 100 / 60.0 / (t - meterStart)));
             meterStart = t;
             meterFrames = 0;
@@ -971,6 +1006,8 @@ int App::run(bool haveBoot) {
     // init (or a discard) still gets a few more attempts.
     bool saved = false;
     for (int attempt = 0; attempt < 3 && !(saved = flush(true)); ++attempt) sleep(1);
+    if (usb.port>=0 && (!machine->ejectDrive(usb.port) || !usb.release())) saved=false;
+    if (usb.lost) saved=false;
     if (!saved) log("shutting down with unsaved changes to %s: %s", mountedPath.c_str(),
                     saver.status().error.c_str());
     presenter.reset();

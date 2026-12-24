@@ -37,7 +37,7 @@ from release import DISKS  # noqa: E402  The desktop release's disk set.
 import font  # noqa: E402
 import modules  # noqa: E402
 
-CORE = ["cards", "snapshot", "layers", "clover", "disk", "video", "input", "dma", "cpu", "machine"]
+CORE = ["drive", "cards", "snapshot", "layers", "clover", "disk", "video", "input", "dma", "cpu", "machine"]
 
 
 def run(*args, **kw):

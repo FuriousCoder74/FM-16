@@ -4,6 +4,9 @@
 #include <array>
 #include <bit>
 #include <deque>
+#include <memory>
+#include <cstdio>
+#include <filesystem>
 #include <ostream>
 #include <span>
 #include <stdexcept>
@@ -233,7 +236,26 @@ struct Machine {
     void render();
     bool peripheral(Addr, bool, Word &);
     std::deque<Word> keys, links[4];
-    enum Profile : Word { Modem=3, Printer, Scanner, Camera, Ethernet };
+    enum Profile : Word { Modem=3, Printer, Scanner, Camera, Ethernet, FuryDrive };
+    struct LinkDrive {
+        std::shared_ptr<std::FILE> file;
+        std::filesystem::path path;
+        std::vector<Byte> image;
+        std::array<Byte,512> sector{};
+        Word model=1, type{}, count{}, completed{};
+        Addr generation{}, lba{}, words{}, phase{}, sequential=~Addr{};
+        bool writable{}, dirty{}, writing{}, retry{};
+        Addr capacity() const { return type==2 ? 524288 : type ? 65536 : 0; }
+        bool block(Addr, bool, Byte *);
+        bool flush();
+    } drives[4];
+    bool mountDrive(int, const std::filesystem::path &, bool);
+    bool mountDrive(int, std::vector<Byte>, bool);
+    bool ejectDrive(int);
+    bool driveRegister(int, unsigned, bool, Word &);
+    void driveTick(int);
+    void driveComplete(int);
+    bool drivePort(int, bool, Word &);
     struct Card {
         Word id{}, length{}, error{}, width{}, height{}, x{}, y{}, seq{}, drops{},
              baud=9600, framing{}, row{}, dial{}, plus{}, stale{};

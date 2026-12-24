@@ -8,6 +8,12 @@ FM-16 is a fantasy computer with two Gemini-16 processors, a graphics chip calle
 |:---:|:---:|:---:|
 | ![Sailing in Reef](docs/reef/wake.png) | ![Tidepool on Prism](docs/tidepool.png) | ![Native music tracker](docs/clovertracker-native.png) |
 
+## FuryOS 2.0 storage
+
+Open **Hardware → FuryLink 1** and install **FuryDrive F32**. In a second free slot install **FuryDrive HD-256**. Insert a 32 MiB `.f32` and a 256 MiB `.f256` through the respective slot menus. On Mac, **New FuryDrive Image…** creates a formatted working disk. Type `VOLUMES` at READY. The internal drive remains the cold-boot device.
+
+See [FuryOS commands](docs/FuryOS.md#working-with-several-disks) for copying and running files and [image tools](docs/FurySDK.md#furydrive-images) for creating a hard drive on any platform.
+
 ## First boot on Windows
 
 Use an x64 Visual Studio developer shell with CMake, Ninja and Python. See the [Windows setup](BUILDING.md#windows-x64).

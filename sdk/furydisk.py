@@ -1,6 +1,8 @@
-"""Inspect and edit copies of flat SDK FuryDisk images. Use disk.py to build one."""
+"""Inspect FuryFS1/FuryFS2 media and publish edits to new image paths."""
 import argparse
 import json
+import mmap
+import furyfs2
 from pathlib import Path
 
 from disk import (tree, contents, SECTORS, CLUSTER, CLUSTER_LIMIT, FIRST_RESOURCE, LINK, RECORD, ROOT, SECTOR,
@@ -28,7 +30,17 @@ def allocate(files, name, size):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    for command in ('check', 'list', 'extract', 'replace', 'add', 'delete'):
+    copy=commands.add_parser('copy',help='copy one file to a new version of a destination image')
+    copy.add_argument('source',type=Path)
+    copy.add_argument('entry')
+    copy.add_argument('image',type=Path)
+    copy.add_argument('name')
+    copy.add_argument('output',type=Path)
+    hd=commands.add_parser('create-hd')
+    hd.add_argument('output',type=Path)
+    hd.add_argument('--label',required=True)
+    hd.add_argument('--serial',type=int,default=1)
+    for command in ('check', 'list', 'extract', 'replace', 'add', 'delete','mkdir','rename','label'):
         cmd = commands.add_parser(command)
         cmd.add_argument('image', type=Path)
         if command in ('check','list','extract'):
@@ -36,12 +48,49 @@ def main():
         if command in ('check', 'list'):
             cmd.add_argument('--json', action='store_true')
         else:
+            if command in ('add','replace','delete'):
+                cmd.add_argument('--tree',action='store_true',help='use the native directory layout')
             cmd.add_argument('name')
+            if command=='rename':
+                cmd.add_argument('new')
             if command in ('replace', 'add'):
                 cmd.add_argument('file', type=Path)
             cmd.add_argument('output', type=Path, help='new path, must not already exist')
     args = parser.parse_args()
     try:
+        if args.command=='create-hd':
+            return furyfs2.create(args.output,args.label,args.serial)
+        size=args.image.stat().st_size
+        if size not in (SECTORS*SECTOR,furyfs2.SIZE):
+            raise ValueError('expected a 32 MiB or 256 MiB disk image')
+        if args.command=='copy':
+            with args.source.open('rb') as f, mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as source:
+                hd=len(source)==furyfs2.SIZE
+                row=(furyfs2.tree(source) if hd else tree(source)).get(args.entry.upper())
+                if not row or row['flags']&1 or row['bytes']>size:
+                    raise ValueError('expected a file that fits the destination')
+                payload=furyfs2.contents(source,row) if hd else contents(source,row['clusters'],row['bytes'])
+            with args.image.open('rb') as f, mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as dest:
+                return furyfs2.edit(dest,args,payload,row)
+        if size==furyfs2.SIZE or args.command in ('mkdir','rename','label') or (
+                getattr(args,'tree',False) and args.command in ('add','delete','replace')):
+            with args.image.open('rb') as f, mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ) as disk:
+                if args.command not in ('check','list','extract'):
+                    return furyfs2.edit(disk,args)
+                files=furyfs2.tree(disk)
+                if args.command=='extract':
+                    row=files.get(args.name.upper())
+                    if not row or row['flags']&1 or args.output.exists() or args.output.is_symlink():
+                        raise ValueError('expected a file and a new output path')
+                    write_output(args.output,furyfs2.contents(disk,row),{args.image.resolve()})
+                elif args.json:
+                    print(json.dumps(files,sort_keys=True))
+                else:
+                    if args.command=='list':
+                        for row in files.values():
+                            print('{name:24} {bytes:8} bytes  flags {flags}  time {timestamp}'.format(**row))
+                    print('FuryFS2 OK ',disk[40:52].rstrip(bytes(1)).decode(),len(files),'entries')
+            return
         if getattr(args,'tree',False):
             with args.image.open('rb') as stream:
                 disk=stream.read(SECTORS*SECTOR+1)

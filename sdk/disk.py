@@ -102,9 +102,9 @@ def inspect_disk(path):
     return inspect_exe(read_boot(path))
 
 
-def tree(disk):
+def tree(disk, details=False):
     """Walk a native volume, checking ownership including the parent links."""
-    if len(disk) != SECTORS*SECTOR or not disk.startswith(SUPER):
+    if len(disk) != SECTORS*SECTOR or disk[:len(SUPER)] != SUPER:
         raise ValueError('invalid FuryFS1 volume')
     links = [n for n, in LINK.iter_unpack(disk[SECTOR:FAT_END])]
     if links[:2] != [65534,65534] or any(links[CLUSTER_LIMIT:]):
@@ -125,7 +125,8 @@ def tree(disk):
         return result
 
     rows = {}
-    pending = [('', chain(2, CLUSTER, True), None)]
+    root = chain(2, CLUSTER, True)
+    pending = [('', root, None)]
     while pending:
         prefix, directory, parent = pending.pop()
         for i,c in enumerate(directory):
@@ -157,9 +158,11 @@ def tree(disk):
                     inspect_exe(contents(disk,blocks,length))
                 rows[path] = dict(name=path, bytes=length, flags=flags, clusters=blocks,
                                   timestamp=int.from_bytes(raw[20:24],'little'))
+                if details:
+                    rows[path]['pos'] = pos
     if any(links[c] and c not in used for c in range(2,CLUSTER_LIMIT)):
         raise ValueError('lost cluster')
-    return rows
+    return (rows, root) if details else rows
 
 
 def contents(disk, blocks, size):

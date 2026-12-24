@@ -1,4 +1,50 @@
-# FuryOS monitor and programming reference
+# FuryOS 2.0 monitor and programming reference
+
+## Working with several disks
+
+Hold Shift during startup to stay at READY. Install an F32 in slot 1 and
+an HD-256 in slot 2. Insert a formatted writable floppy and a writable HD
+named ARCHIVE. Mount a boot disk in the internal drive. Try these commands
+on working copies with fresh destination names.
+
+```text
+VOLUMES
+LABEL LINK1 BACKUP
+COPY DISK:/BOOT.EXE BACKUP:/DEMO.EXE
+MD ARCHIVE:/TOOLS
+COPY BACKUP:/DEMO.EXE ARCHIVE:/TOOLS/
+ASSIGN HOME ARCHIVE:/TOOLS
+DIR HOME:/
+FREE ARCHIVE
+RUN HOME:/DEMO.EXE
+```
+
+Use `DISK:` for the internal drive or `LINK1:` through `LINK4:` for fixed
+slot positions. An F32 label lasts for this insertion. A FuryFS2 label
+travels with its image. Use the physical name to access duplicates.
+Names use 1–12 uppercase letters, digits, hyphens or underscores and
+start with a letter. Device and system names are reserved.
+
+| Command | Effect |
+|---|---|
+| `VOLUMES`, `DEVICES` | Show the internal drive and four slots, capacities, access, labels and other device IDs |
+| `DIR ARCHIVE:/TOOLS`, `CD LINK2:/TOOLS` | List or enter a directory. Leading slash selects the current volume root |
+| `LABEL LINK2 WORKSHOP` | Rename a mounted volume. F32 names are temporary |
+| `ASSIGN SAVE WORKSHOP:/SAVES` | Bind SAVE to an existing directory. HOME works the same way |
+| `ASSIGN`, `UNASSIGN HOME` | Show bound devices or release an alias |
+| `FREE LINK2` | Count free and total allocatable bytes |
+| `TYPE SYS:/VERSION.TXT` | Display the built-in memory and version report |
+| `EJECT BACKUP` | Flush and release the external medium. Use the Disk menu for the internal drive |
+| `FORMAT LINK1 YES`, `FORMAT LINK2 YES ARCHIVE` | **Destroy the old filesystem** on an external floppy or HD. The HD requires a label |
+| `DISKCOPY DISK LINK1 YES` | **Overwrite the entire destination F32** with a sector copy. Allow several minutes |
+
+A qualified path has up to 127 ASCII bytes. The monitor accepts up to
+260 characters per line. `BOOT:/` addresses the launch volume root.
+Unqualified legacy file calls use the launch directory. A new legacy
+open after an internal swap uses the replacement root, as required by
+CloverSampler. A held handle fails after media replacement. Close the
+file before issuing an extended call. Applications that directly access
+the built-in controller still access the internal drive wherever launched.
 
 ## Running and finishing a program
 
@@ -9,16 +55,16 @@ automatic loading. Inserting a disk at the prompt leaves the command line active
 
 | Command | Effect |
 |---|---|
-| `HELP` | List all monitor commands, including file operations and confirmation syntax |
+| `HELP` | List common monitor commands |
 | `HELP FILES` | Show the shorter file command reference |
 | `MEM`, `DISKINFO` | Show memory, version, media and write access |
-| `DISKLOAD`, `RUN BOOT.EXE` | Start the root boot executable |
+| `DISKLOAD` | Start the internal root boot executable |
 | `RUN NAME` | Validate and launch a file in the working directory |
 | `RUN` | Reload the last successful launch on this insertion of the disk |
 | `DIR`, `TYPE NAME` | List visible names or print a text file using the uppercase console font |
 | `CD NAME`, `CD ..`, `CD /` | Enter a child, parent or root directory |
 | `MD NAME` | Create a directory |
-| `COPY A B`, `REN A B` | Duplicate or rename within a directory. B must be unused |
+| `COPY A B`, `REN A B` | Copy between volumes or rename in place. REN takes a new basename. B must be unused |
 | `DEL NAME YES` | Delete a writable resource file |
 | `FORMAT YES` | Rebuild the superblock, FAT and root. **All files become inaccessible** |
 | `RESET` | Clear the monitor screen and keep the last launch |
@@ -29,8 +75,7 @@ file and mounts it writable. Pick a new filename outside `build/`. Use
 empty disk. No restart or `FORMAT YES` is needed. Unmount to flush changes.
 
 Use uppercase names of 1–12 printable ASCII characters, with the extension
-included. The command line uses spaces as separators. Navigate one component
-at a time. Changes require writable media. The boot allocation at clusters
+included. The command line uses spaces as separators. Use slash-separated paths. Changes require writable media. The boot allocation at F32 clusters
 3–34 is protected from ordinary edits. FORMAT rebuilds metadata only and
 does not securely erase data. Always use a disposable image for destructive
 tests. An interrupted write can require filesystem recovery.
@@ -101,7 +146,7 @@ conditions before reenabling them. See [the native service test](../tests/servic
 R0 selects an operation. Except for metadata, R0 returns 0 for success,
 1 for invalid request or I/O error, 2 for busy. Preserve R3–R13. File names
 and synchronous buffers must fit in 0x100000–0x10FFFF. Use one open file at
-a time. A new open replaces the previous handle. Never issue competing
+a time. Legacy open replaces the previous handle. Calls 9–12 return busy while a file is open. Never issue competing
 raw disk commands or change the cached FAT during a file session.
 
 | R0 | Action | Arguments | Successful result |
@@ -115,11 +160,21 @@ raw disk commands or change the cached FAT during a file session.
 | 6 | Poll | Retry while R0=2 | Position after transfer |
 | 7 | Create and open | R2:R3 name, R4 length 1–65535 | Length in R1:R2. New bytes are zero |
 | 8 | Metadata | None | Flags in high byte of R0, status in low byte. R1:R2 creation or rename time |
+| 9 | Open path | R2:R3 NUL-terminated path | Length in R1:R2 |
+| 10 | Create path | R2:R3 path, R4:R5 positive byte length | Length in R1:R2 |
+| 11 | Volume info | R2 physical index (0 internal, 1–4 external), R4:R5 even address of 32 bytes in low DRAM | Sector count in R1:R2 |
+| 12 | Flush | R2 physical index | External backing synchronized. Internal persistence remains frontend-managed |
+
+The volume descriptor contains type (u16), flags (u16), sectors (u32),
+generation (u32), filesystem version (u16), sectors per cluster (u16),
+a 12-byte padded label and four reserved bytes. Flag bits 0–3 denote
+presence, writability, valid header and ambiguous label. See the
+[native API test](../tests/drive_api.asm).
 
 Reads and writes require a positive count fitting the file. Seek accepts EOF.
 Writes preserve neighboring bytes and cannot grow the file. Poll an asynchronous
 read to completion before another operation. The single outstanding request
-uses DMA 1 and signals disk event bit 9. Its destination must stay in one
+uses DMA 1. Internal transfers signal disk event bit 9. External transfers use FuryLink event 11 and DMA 1 completion. Poll for the final status. Its destination must stay in one
 64 KiB bank. To stream a larger resource, submit successive sectors or use
 the raw disk controller for a known contiguous extent.
 
@@ -152,6 +207,17 @@ stored PRAM. The initial stack must be even in DRAM or at its upper limit.
 Only the first 64 KiB of DRAM is available for preload. Higher banks serve
 as scratch for headers, partial sectors, the FAT, directories and the stack.
 The regular assembler packaging path retains the original padded layout.
+
+FuryFS2 uses a 256 MiB raw image with 524,288 sectors of 512 bytes.
+Sector zero holds the header, serial and label. Sectors 1–128 contain
+the FAT. Sectors 129–143 are reserved zero. Cluster 2 starts at sector
+144. Cluster n starts at sector 112 + 16n. Valid IDs are 2–32760.
+Directory pages hold 256 records and directory length is 8192.
+The ROM uses two 4 KiB FAT windows, an 8 KiB directory buffer and an
+8 KiB transfer buffer. COPY fills destination clusters in 2 KiB pieces,
+preserves flags and timestamps and publishes the name after the data
+and FAT. Interrupted operations may leave incomplete updates or orphans.
+Run the [offline checker](FurySDK.md#furydrive-images) before reuse.
 
 FuryFS1 uses 512-byte sectors and four-sector clusters. Sector zero holds
 the little-endian superblock defined in [disk.py](../sdk/disk.py). Sectors

@@ -1,4 +1,4 @@
-; FuryFS monitor. Bank 18 holds FAT (0000), directory (8000), data (8800).
+; Bank 18: two FAT pages, directory (2000), data (4000), seen bits (6000).
 ; R6:R7 points to the ROM workspace, R8:R9 is the console cursor.
 .equ cwd,24
 .equ volume,26
@@ -20,12 +20,45 @@
 .equ name_copy,0xfc80
 
 fs_commands:
+ldi r10,assign_name&65535
+call matches
+jz list_assignments
+ldi r10,free_prefix&65535
+call prefix
+jz free_command
+ldi r10,assign_prefix&65535
+call prefix
+jz assign
+ldi r10,unassign_prefix&65535
+call prefix
+jz unassign
+ldi r10,diskcopy_prefix&65535
+call prefix
+jz disk_copy
+ldi r10,cmd_volumes&65535
+call matches
+jz show_volumes
+ldi r10,cmd_devices&65535
+call matches
+jz show_volumes
+ldi r10,cmd_eject&65535
+call prefix
+jz eject_volume
+ldi r10,cmd_label&65535
+call prefix
+jz set_label
+ldi r10,cmd_sys&65535
+call matches
+jz memory
 ldi r10,reset_name&65535
 call matches
 jz soft_reset
 ldi r10,format_name&65535
 call matches
 jz fs_format
+ldi r10,format_prefix&65535
+call prefix
+jz format_external
 ldi r10,more_name&65535
 call matches
 jz fs_help
@@ -90,67 +123,6 @@ ldi r11,16
 ret
 
 ; FAT16 directory and data chains. A new volume starts at root.
-fs_open:
-ldi r6,session
-ldi r7,19
-ldi r0,0
-st r0,[r6],service
-fs_mount:
-ld r0,[r12],MEDIA_GEN-MODEL
-ld r1,[r6],volume
-cmp r0,r1
-jnz fs_new_volume
-ld r1,[r6],cwd
-test r1,r1
-jnz fs_same
-fs_new_volume:
-st r0,[r6],volume
-ldi r0,2
-st r0,[r6],cwd
-fs_same:
-ldi r0,1
-st r0,[r12],CHANNEL-MODEL
-ldi r0,0
-st r0,[r12],SECTORS_H-MODEL
-ldi r1,1
-ldi r2,0
-ldi r3,18
-call fs_read
-push r6
-push r7
-push r10
-push r11
-ldi r2,super&65535
-ldi r3,240
-ldi r4,0
-ldi r5,18
-ldi r6,12
-call verify
-pop r11
-pop r10
-pop r7
-pop r6
-jnz fs_bad
-ldi r0,1
-ldi r1,64
-ldi r2,0
-ldi r3,18
-call fs_read
-jmp check_directory
-
-fs_cluster:
-ldi r1,2
-cmp r0,r1
-jnc fs_bad
-ldi r1,16369
-cmp r0,r1
-jc fs_bad
-add r0,r0
-add r0,r0
-ldi r1,60
-add r0,r1
-ret
-
 ; No writes across a media change, including between FAT and directory.
 fs_write:
 ldi r4,0xd002
@@ -158,6 +130,9 @@ jmp fs_io
 fs_read:
 ldi r4,0x1001
 fs_io:
+ld r5,[r6],device
+test r5,r5
+jnz drive_io
 ld r5,[r12],MEDIA_GEN-MODEL
 push r0
 ld r0,[r6],volume
@@ -242,6 +217,9 @@ jz fs_length_done
 ldi r1,33
 cmp r0,r1
 jl fs_syntax
+ldi r1,58
+cmp r0,r1
+jz fs_syntax
 ldi r1,47
 cmp r0,r1
 jz fs_syntax
@@ -258,7 +236,7 @@ fs_length_done:
 test r4,r4
 jz fs_syntax
 scan_page:
-ldi r4,0x8000
+ldi r4,directory_buf
 ldi r5,18
 fs_record:
 ld r0,[r4],14
@@ -298,7 +276,7 @@ pop r4
 fs_advance:
 ldi r0,32
 add r4,r0
-ldi r0,0x8800
+ld r0,[r6],dir_end
 cmp r4,r0
 jnz fs_record
 call another_page
@@ -330,7 +308,7 @@ call fs_valid_name
 call fs_find
 ld r0,[r6],slot
 test r0,r0
-jnz fs_bad
+jnz already_exists
 ld r4,[r6],vacant
 test r4,r4
 jz fs_extend
@@ -338,8 +316,15 @@ ld r0,[r6],free_page
 call select_page
 ld r4,[r6],vacant
 jmp vacant_found
+already_exists:
+ldi r10,exists_text&65535
+jmp fs_report
 fs_extend:
 call grow_directory
+push r4
+call space_check
+pop r4
+ldi r5,18
 vacant_found:
 ldi r5,18
 ret
@@ -356,43 +341,48 @@ ld r0,[r4],16
 st r0,[r6],file_size
 ld r1,[r4],18
 st r1,[r6],file_high
-ldi r3,512
+; Count clusters using (length-1) >> 11 or 13, plus one.
+mov r5,r0
+or r5,r1
+jz fs_bad
+test r0,r0
+jnz chain_minus
+dec r1
+chain_minus:
+dec r0
+ld r3,[r6],cluster_bytes
+ldi r5,1
+shr r3,r5
 cmp r1,r3
 jc fs_bad
-ldi r3,7
-shl r1,r3
-ldi r3,511
-and r3,r0
-ldi r5,9
+ldi r5,11
+ldi r4,5
+ldi r2,1024
+cmp r3,r2
+jz chain_shift
+ldi r5,13
+ldi r4,3
+chain_shift:
+shl r1,r4
 shr r0,r5
 or r1,r0
-test r3,r3
-jz fs_rounded
 inc r1
-fs_rounded:
-test r1,r1
-jz fs_bad
-st r1,[r6],sectors_left
-ldi r0,3
-add r1,r0
-jc fs_bad
-ldi r0,2
-shr r1,r0
+ld r2,[r6],file_head
 ldi r3,18
 ld r5,[r6],file_head
-ldi r0,35
+ld r0,[r6],first_user
 cmp r5,r0
-ldi r5,35
+ld r5,[r6],first_user
 jc fs_link
 ldi r5,3
 fs_link:
 mov r0,r5
 cmp r2,r0
 jnc fs_bad
-ldi r0,16369
+ld r0,[r6],cluster_limit
 cmp r2,r0
 jc fs_bad
-add r2,r2
+call fat_pointer
 ld r2,[r2]
 dec r1
 jnz fs_link
@@ -408,15 +398,15 @@ ld r10,[r6],file_head
 type_chunk:
 mov r0,r10
 call fs_cluster
-ldi r1,4
-ldi r2,0x8800
+ld r1,[r6],spc
+ldi r2,transfer_buf
 ldi r3,18
 call fs_read
 mov r4,r10
-add r4,r4
+call fat_next
+mov r10,r4
 ldi r5,18
-ld r10,[r4]
-ldi r4,0x8800
+ldi r4,transfer_buf
 type_char:
 ldb r0,[r4]
 inc r4
@@ -479,7 +469,7 @@ st r0,[r6],file_size
 ld r1,[r6],file_high
 or r0,r1
 jz type_end
-ldi r0,0x9000
+ld r0,[r6],data_end
 cmp r0,r4
 jnz type_char
 jmp type_chunk
@@ -490,15 +480,8 @@ jmp ready
 fs_cd:
 call fs_open
 ldb r0,[r10]
-ldi r1,47
-cmp r0,r1
-jnz cd_child
-ldb r0,[r10],1
 test r0,r0
-jnz fs_syntax
-ldi r0,2
-st r0,[r6],cwd
-jmp ready
+jz remember_cwd
 cd_child:
 call fs_require
 ld r0,[r4],12
@@ -509,39 +492,56 @@ ld r0,[r4],14
 ldi r1,2
 cmp r0,r1
 jz parent_ok
-ldi r1,35
+ld r1,[r6],first_user
 cmp r0,r1
 jnc fs_bad
 parent_ok:
 call fs_cluster
 ld r0,[r4],14
 st r0,[r6],cwd
+remember_cwd:
+ld r0,[r6],cwd
+st r0,[r6],work_dir
+ld r0,[r6],device
+st r0,[r6],work_drive
+ld r0,[r6],volume
+st r0,[r6],work_gen
+ld r0,[r6],generation_hi
+st r0,[r6],work_hi
 jmp ready
 
 fs_flush_directory:
 ld r0,[r6],page
 call fs_cluster
-ldi r1,4
-ldi r2,0x8000
+ld r1,[r6],spc
+ldi r2,directory_buf
 ldi r3,18
 call fs_write
+call volume_sync
 ld r0,[r6],service
 test r0,r0
 jnz api_created
-jmp ready
-fs_flush_fat:
-ldi r0,1
-ldi r1,64
-ldi r2,0
-ldi r3,18
-call fs_write
-ret
+ld r0,[r6],file_head
+test r0,r0
+jz ready
+ldi r10,copy_text&65535
+jmp report
 fs_writable:
+ld r0,[r6],device
+test r0,r0
+jz internal_writable
+call drive_flags
+ldi r1,3
+and r0,r1
+jmp check_writable
+internal_writable:
 ld r0,[r12],MEDIA-MODEL
+check_writable:
 ldi r1,3
 cmp r0,r1
-jnz fs_bad
-ret
+jz return
+ldi r10,protect_text&65535
+jmp fs_report
 fs_edit:
 call fs_valid_name
 call fs_require
@@ -550,12 +550,14 @@ ldi r1,2
 test r0,r1
 jnz fs_bad
 ld r0,[r4],14
-ldi r1,35
+ld r1,[r6],first_user
 cmp r0,r1
 jnc fs_bad
 ret
 fs_rename:
 call fs_args
+ldi r0,0
+st r0,[r6],file_head
 call fs_writable
 call fs_edit
 ld r0,[r6],page
@@ -591,10 +593,10 @@ call fs_chain
 ld r2,[r6],file_head
 ldi r3,18
 free_next:
-ldi r0,35
+ld r0,[r6],first_user
 cmp r2,r0
 jnc fs_bad
-add r2,r2
+call fat_change
 ld r4,[r2]
 ldi r0,0
 st r0,[r2]
@@ -607,11 +609,12 @@ call fs_zero_record
 ; Unpublish the name before freeing sectors.
 ld r0,[r6],page
 call fs_cluster
-ldi r1,4
-ldi r2,0x8000
+ld r1,[r6],spc
+ldi r2,directory_buf
 ldi r3,18
 call fs_write
 call fs_flush_fat
+call volume_sync
 jmp ready
 
 fs_zero_record:
@@ -655,21 +658,16 @@ call fs_open
 call fs_writable
 ldi r0,1
 st r0,[r6],file_kind
-ldi r0,2048
+ld r0,[r6],cluster_bytes
 st r0,[r6],file_size
 ldi r0,0
 st r0,[r6],file_high
 st r0,[r6],file_head
 jmp create_file
 fs_copy:
-call fs_args
-call fs_writable
-call fs_require
-call fs_chain
-ldi r0,0
-st r0,[r6],file_kind
-ld r10,[r6],arg2
+jmp prepare_copy
 create_file:
+call space_check
 call fs_new
 st r4,[r6],vacant
 call fs_zero_record
@@ -682,15 +680,24 @@ ld r0,[r6],file_high
 st r0,[r4],6
 ld r0,[r6],file_head
 st r0,[r6],current
+test r0,r0
+jz allocation_start
+ld r0,[r6],saved_flags
+st r0,[r4]
+ld r0,[r6],saved_time
+st r0,[r4],8
+ld r0,[r6],saved_time+2
+st r0,[r4],10
+allocation_start:
 ldi r0,0
 st r0,[r6],file_tail
-ldi r10,35
+ld r10,[r6],first_user
 allocate:
-ldi r0,16369
+ld r0,[r6],cluster_limit
 cmp r10,r0
 jc fs_bad
 mov r2,r10
-add r2,r2
+call fat_pointer
 ldi r3,18
 ld r0,[r2]
 test r0,r0
@@ -706,10 +713,12 @@ ldi r5,18
 st r10,[r4],14
 jmp new_tail
 append_cluster:
-add r4,r4
-ldi r5,18
-st r10,[r4]
+mov r2,r4
+call fat_change
+st r10,[r2]
 new_tail:
+mov r2,r10
+call fat_change
 st r10,[r6],file_tail
 ldi r0,65535
 st r0,[r2]
@@ -719,21 +728,13 @@ jnz make_dir
 ld r0,[r6],current
 test r0,r0
 jz make_dir
-mov r4,r0
-add r4,r4
-ldi r5,18
-ld r4,[r4]
-st r4,[r6],current
-call fs_cluster
-ldi r1,4
-ldi r2,0x8800
-ldi r3,18
-call fs_read
-jmp write_cluster
+jmp copy_data
 make_dir:
-ldi r2,0x8800
+ldi r2,transfer_buf
 ldi r3,18
-ldi r1,1024
+ld r1,[r6],cluster_bytes
+ldi r0,1
+shr r1,r0
 ldi r0,0
 clear_directory:
 st r0,[r2]
@@ -744,39 +745,44 @@ jnz clear_directory
 ld r0,[r6],file_kind
 test r0,r0
 jnz directory_parent
-ld r0,[r6],file_size
-ldi r1,2048
-cmp r1,r0
-jc final_empty
-sub r0,r1
-st r0,[r6],file_size
-jmp write_cluster
-final_empty:
-ldi r0,65535
-st r0,[r6],current
 jmp write_cluster
 directory_parent:
-ldi r2,0x8800
+ldi r2,transfer_buf
 ldi r0,0x2e2e
 st r0,[r2]
 ldi r0,1
 st r0,[r2],12
 ld r0,[r6],cwd
 st r0,[r2],14
-ldi r0,2048
+ld r0,[r6],cluster_bytes
 st r0,[r2],16
 ldi r0,65535
 st r0,[r6],current
 write_cluster:
 mov r0,r10
 call fs_cluster
-ldi r1,4
-ldi r2,0x8800
+ld r1,[r6],spc
+ldi r2,transfer_buf
 ldi r3,18
 call fs_write
-ld r0,[r6],current
-inc r0
-jnz allocate
+; The record already holds the original size. Count bytes remaining,
+; including a partial destination cluster on HD-to-F32 copies.
+ld r0,[r6],file_size
+ld r1,[r6],cluster_bytes
+ld r4,[r6],file_high
+test r4,r4
+jnz more_data
+cmp r1,r0
+jc allocation_done
+more_data:
+sub r0,r1
+jc no_borrow
+dec r4
+st r4,[r6],file_high
+no_borrow:
+st r0,[r6],file_size
+jmp allocate
+allocation_done:
 call fs_flush_fat
 jmp fs_flush_directory
 
@@ -784,7 +790,14 @@ jmp fs_flush_directory
 fs_format:
 ldi r6,session
 ldi r7,19
+ld r0,[r6],work_drive
+test r0,r0
+jnz fs_bad
+st r0,[r6],device
 call fs_writable
+call clear_bindings
+ldi r0,0
+st r0,[r6],work_dir
 ld r0,[r12],MEDIA_GEN-MODEL
 st r0,[r6],volume
 ldi r0,2
@@ -809,7 +822,9 @@ st r0,[r2]
 st r0,[r2],2
 inc r0
 st r0,[r2],4
-call fs_flush_fat
+ldi r0,1
+ldi r1,64
+call fs_write
 ldi r2,0x8000
 ldi r3,18
 ldi r0,68
@@ -837,6 +852,7 @@ jmp ready
 ; name outside low DRAM, which can be replaced by an executable segment.
 fs_run:
 call fs_open
+run_mounted:
 call fs_require
 call fs_chain
 ld r0,[r6],file_high
@@ -897,21 +913,20 @@ ld r10,[r12],SECTORS-MODEL
 ld r2,[r12],TARGET-MODEL
 ld r3,[r12],TARGET_H-MODEL
 seek_cluster:
-ldi r1,4
+ld r1,[r6],spc
 cmp r9,r1
 jnc read_cluster
 sub r9,r1
 next_cluster:
 mov r4,r8
-add r4,r4
-ldi r5,18
-ld r8,[r4]
+call fat_next
+mov r8,r4
 jmp seek_cluster
 read_cluster:
 mov r0,r8
 call fs_cluster
 add r0,r9
-ldi r1,4
+ld r1,[r6],spc
 sub r1,r9
 cmp r10,r1
 jc read_extent
