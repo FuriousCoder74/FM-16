@@ -1,0 +1,92 @@
+#include "machine.hpp"
+#include <iostream>
+using namespace fm;
+#define CHECK(x) do { if (!(x)) { std::cerr << __LINE__ << " failed " << #x "\n"; return 1; } } while (0)
+
+int main() {
+    Machine m;
+    m.load(file("furyos.bin"));
+    m.installCard(0,Machine::FuryDrive);
+    m.installCard(3,Machine::FuryDrive);
+    m.drives[3].model=2;
+    auto put=[&](Addr reg,Word value){return m.peripheral(reg,true,value);};
+    auto get=[&](Addr reg){
+        Word value=0;
+        if (!m.peripheral(reg,false,value)) throw std::runtime_error("bad register");
+        return value;
+    };
+    CHECK(get(L0_ID)==8 && get(L0_SIZE)==256 && !get(L0_FD_TYPE));
+    CHECK(!m.mountDrive(0,std::vector<Byte>(512),true));
+    put(L0_CMD,3);
+    CHECK(get(L0_FD_ERROR)==2);
+    auto disk=file("Diagnostics.f32");
+    CHECK(m.mountDrive(0,disk,true));
+    CHECK(m.mountDrive(3,std::vector<Byte>(268435456),false));
+    CHECK(get(L3_FD_CAP_HI)==8 && get(L0_FD_CAP_HI)==1);
+    put(L3_FD_COUNT,1);
+    put(L3_CMD,4);
+    CHECK(get(L3_FD_ERROR)==4);
+    put(L3_FD_LBA_LO,65535);
+    put(L3_FD_LBA_HI,7);
+    put(L3_CMD,3);
+    put(L0_FD_COUNT,1);
+    put(L0_CMD,3);
+    Word v=0;
+    CHECK(!m.endpoint(L0_OUT,true,v,false));
+    m.run(192023);
+    CHECK(!get(L3_STATUS));
+    m.run(1);
+    CHECK(get(L3_STATUS)==1);
+    m.run(720092-m.ticks);
+    CHECK(!get(L0_STATUS) && get(L3_STATUS)==256 && (get(L3_FD_FLAGS)&4));
+    m.run(1);
+    CHECK(get(L0_STATUS)==1 && get(L0_IN)==0x5546);
+    put(L0_FD_COUNT,3);
+    CHECK(get(L0_FD_ERROR)==3 && get(L0_FD_COUNT)==1);
+    for(int i=0;i<256;i++) CHECK(get(L3_IN)==0);
+    CHECK(get(L3_FD_DONE)==1 && (get(L3_FD_FLAGS)&8));
+    put(L3_FD_COUNT,2);
+    put(L3_CMD,3);
+    CHECK(get(L3_FD_ERROR)==5);
+    put(L0_CMD,1);
+    put(L0_FD_COUNT,2);
+    put(L0_CMD,4);
+    for(int i=0;i<256;++i) CHECK(put(L0_OUT,0xbeef));
+    CHECK(!get(L0_FD_OUT_FREE));
+    m.run(750000);
+    CHECK(get(L0_FD_DONE)==1 && !m.ejectDrive(0));
+    put(L0_OUT,0x1234);
+    m.run(500);
+    put(L0_CMD,6);
+    CHECK(get(L0_FD_ERROR)==6 && read(m.drives[0].image.data())==0xbeef);
+    CHECK(read(m.drives[0].image.data()+512)==read(disk.data()+512));
+    CHECK(get(L0_FD_FLAGS)&128);
+    put(L0_CMD,5);
+    CHECK(!(get(L0_FD_FLAGS)&128));
+    auto generation=get(L0_FD_GEN_LO);
+    CHECK(m.ejectDrive(0) && get(L0_FD_GEN_LO)!=generation);
+    CHECK(m.mountDrive(0,disk,false));
+    put(L0_FD_COUNT,1);
+    put(L0_CMD,3);
+    // Compare a seek in progress with a restore advanced in uneven chunks.
+    CHECK(m.ejectDrive(3));
+    auto path=std::filesystem::temp_directory_path()/("fm16-drive-"+std::to_string(m.stateHash())+".fmstate");
+    m.saveState(path.string());
+    Machine restored;
+    restored.load(file("furyos.bin"));
+    restored.loadState(path.string());
+    std::filesystem::remove(path);
+    m.run(725000);
+    restored.run(700000);
+    restored.run(25000);
+    CHECK(m.stateHash()==restored.stateHash() && get(L0_STATUS)>0);
+    m.reg(D1_SRC)=L0_IN&65535;
+    m.reg(D1_SRC_H)=L0_IN>>16;
+    m.reg(D1_DST_H)=16;
+    m.reg(D1_LEN)=512;
+    m.reg(D1_CTRL)=13;
+    m.start(1);
+    CHECK(m.dma[1].busy());
+    m.attach(0,false);
+    CHECK(m.dma[1].error==3 && !m.dma[1].busy());
+}

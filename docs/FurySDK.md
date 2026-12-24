@@ -6,6 +6,30 @@ For the experimental Gemini-16 C and C++ cross-compilers, see [FuryCC](FuryCC.md
 
 For CPU instructions, hardware registers and runnable programs, see the [FM-16 system and Gemini-16 guide](system/FM-16.pdf) and its [FuryASM examples](system/examples/).
 
+## FuryDrive images
+
+```sh
+python3 sdk/furydisk.py create-hd Archive.f256 --label ARCHIVE
+python3 sdk/furydisk.py mkdir Archive.f256 TOOLS Work.f256
+python3 sdk/furydisk.py copy build/Diagnostics.f32 BOOT.EXE Work.f256 TOOLS/DEMO.EXE Ready.f256
+python3 sdk/furydisk.py check --tree Ready.f256
+python3 sdk/furydisk.py list Ready.f256
+python3 sdk/furydisk.py extract Ready.f256 TOOLS/DEMO.EXE Demo.exe
+build/fm16 build/furyos.bin 48000000 --link1 build/Orbit.f32 --link2-rw Ready.f256
+```
+
+Use `--link1` through `--link4` to insert read-only images by size. The
+`-rw` suffix **writes directly to that working image**. Keep personal disks
+outside build outputs. The internal `--disk` and `--save-copy` remain separate.
+
+Image edits take a fresh output path. Use `add IMAGE NAME FILE OUTPUT`,
+`replace IMAGE NAME FILE OUTPUT`, `rename IMAGE PATH NEW_BASENAME OUTPUT`,
+`delete IMAGE PATH OUTPUT` or `label IMAGE LABEL OUTPUT`. For non-flat F32
+images supply `--tree` to add, replace, delete, check, list and extract.
+F32 labels are set in the monitor only. HD creation takes an optional
+nonzero 32-bit `--serial`, default 1. Create on a filesystem supporting hard
+links, then copy the finished image onto FAT32 for Pi use.
+
 ## Native disks to try
 
 Mount the image using **Disk → Mount FuryDisk…** in the Mac app and restart. Use writable copies outside `build/` for programs that save. To run headless, use the ROM as the first argument and the disk as media.
@@ -116,7 +140,7 @@ python3 sdk/furydisk.py replace build/Orbit.f32 SCORE.DAT build/score.dat build/
 cmp build/played.f32 build/restored.f32
 ```
 
-Choose new output paths for save copies, extractions and edits. The emulator mounts read-only unless `--save-copy` is present. It refuses to export during an active write. The edit commands require a separate output. Only restore saves between compatible games. Replacement preserves length and position. Use `add IMAGE NAME FILE NEW_IMAGE` and `delete IMAGE NAME NEW_IMAGE` for nonboot resources. Use the builder for BOOT.EXE. Check and list validate the [flat SDK profile](Decisions.md#021--host-tools-for-contiguous-resource-files) including all FAT entries, directory slots, sizes and boot segments. Add `--tree` to check, list or extract native chains and subdirectories. See the [FuryOS reference](FuryOS.md) for details.
+Choose new output paths for save copies, extractions and edits. The internal drive mounts read-only unless `--save-copy` is present. It refuses to export during an active write. The edit commands require a separate output. Only restore saves between compatible games. Replacement preserves length and position. Use `add IMAGE NAME FILE NEW_IMAGE` and `delete IMAGE NAME NEW_IMAGE` for nonboot resources. Use the builder for BOOT.EXE. Check and list validate the [flat SDK profile](Decisions.md#021--host-tools-for-contiguous-resource-files) including all FAT entries, directory slots, sizes and boot segments. Add `--tree` to check, list or extract native chains and subdirectories. See the [FuryOS reference](FuryOS.md) for details.
 
 ## Prepare assets
 

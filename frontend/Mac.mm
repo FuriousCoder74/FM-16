@@ -380,10 +380,14 @@ static NSString *resource(NSString *name) {
     if (item.action==@selector(addCard:))return !screen->machine->attached[item.tag%4];
     if (item.tag>=0 && item.tag<4) {
         auto &c=screen->machine->cards[item.tag];
+        auto &drive=screen->machine->drives[item.tag];
+        if (item.action==@selector(insertDrive:) || item.action==@selector(blankDrive:))
+            return c.id==Machine::FuryDrive && !drive.type && !logURL;
+        if (item.action==@selector(ejectDrive:)) return drive.type && !c.active;
         if(item.action==@selector(cardStatus:))return c.id!=0;
         if(item.action==@selector(toggleLine:)){
             item.title=c.id==Machine::Printer?(c.offline?@"Load Paper":@"Remove Paper"):(c.offline?@"Reconnect":@"Disconnect");
-            return c.id!=0;
+            return c.id!=0 && c.id!=Machine::FuryDrive;
         }
         if(item.action==@selector(scanSource:))return c.id==Machine::Scanner && !c.active && !logURL;
         if(item.action==@selector(webcam:))return c.id==Machine::Camera && !logURL;
@@ -405,7 +409,7 @@ static NSString *resource(NSString *name) {
     if (item.action == @selector(install:))
         return !screen->machine->attached[item.tag];
     if (item.action == @selector(remove:))
-        return screen->machine->attached[item.tag];
+        return screen->machine->attached[item.tag] && !screen->machine->drives[item.tag].type;
     return YES;
 }
 - (void)warning:(NSString *)message {
@@ -414,6 +418,11 @@ static NSString *resource(NSString *name) {
     [a runModal];
 }
 - (BOOL)flush {
+    for (auto &drive:screen->machine->drives)
+        if (!drive.flush()) {
+            [self warning:@"FuryDrive write failed. Check the backing media and retry."];
+            return NO;
+        }
     auto &d = screen->machine->disk;
     if (!d.dirty)
         return YES;
@@ -445,6 +454,13 @@ static NSString *resource(NSString *name) {
 - (void)insert:(NSString *)fileName writable:(BOOL)writable {
     if (![self flush])
         return;
+    for (auto &drive:screen->machine->drives) {
+        std::error_code ec;
+        if (drive.file && std::filesystem::equivalent(fileName.fileSystemRepresentation,drive.path,ec)) {
+            [self warning:@"This image is mounted in a FuryDrive."];
+            return;
+        }
+    }
     NSData *data = [NSData dataWithContentsOfFile:fileName];
     if (data.length != diskBytes) {
         [self warning:@"A FuryDisk image must be exactly 32 MiB."];
@@ -603,6 +619,11 @@ static NSString *resource(NSString *name) {
             if(!c.id) fresh->attached[i]=old.attached[i];
             else {
                 fresh->installCard(i,c.id);
+                if (c.id==Machine::FuryDrive) {
+                    fresh->drives[i]=std::move(old.drives[i]);
+                    fresh->drives[i].sequential=~Addr{};
+                    continue;
+                }
                 fresh->cards[i].printed=std::move(c.printed);
                 fresh->cards[i].raster=c.raster;
                 if(c.id==Machine::Scanner)fresh->feedPixels(i,std::move(c.pixels));

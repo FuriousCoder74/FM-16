@@ -268,6 +268,22 @@
     if(![camera drain:pixels] || pixels.size()!=32000 || read(pixels.data())!=0xf800)return 31;
     adc.attach(2,false);
     [hardware update];
+    auto floppyItem=[hardware itemWithTitle:@"Install FuryDrive F32"];
+    auto hdItem=[hardware itemWithTitle:@"Install FuryDrive HD-256"];
+    auto ejectItem=[hardware itemWithTitle:@"Eject FuryDrive Image"];
+    if (!floppyItem || !hdItem || !ejectItem) return 60;
+    [self addCard:floppyItem];
+    if (!screen->machine->mountDrive(2,orbit.fileSystemRepresentation,false)) return 61;
+    [self restart:nil];
+    if (screen->machine->drives[2].type!=1 || screen->machine->drives[2].writable) return 62;
+    [self ejectDrive:ejectItem];
+    if (screen->machine->drives[2].type) return 63;
+    [self remove:[hardware itemAtIndex:1]];
+    [self addCard:hdItem];
+    [self restart:nil];
+    if (screen->machine->cards[2].id!=Machine::FuryDrive ||
+        screen->machine->drives[2].model!=2) return 64;
+    [self remove:[hardware itemAtIndex:1]];
     auto cameraItem=[hardware itemWithTitle:@"Install Camera"];
     if(!cameraItem)return 32;
     [self addCard:cameraItem];

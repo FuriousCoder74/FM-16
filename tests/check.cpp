@@ -50,7 +50,7 @@ int main() {
         for (int d = 0; d < 4; ++d)
             for (int y = 0; y < 8; ++y)
                 for (int x = 0; x < 8; ++x) {
-                    auto glyph = ROM + 0x2b02 + (digits[d] - 32) * 64;
+                    auto glyph = ROM + 0x2e02 + (digits[d] - 32) * 64;
                     auto pixel = boot.video.frame[(144 + y) * 640 + 112 + 8*d + x];
                     if (pixel != boot.video.palette[boot.mem[glyph + 8*y + x]])
                         return false;
@@ -59,14 +59,16 @@ int main() {
     };
     boot.run(800000);
     CHECK(countIs("0016"));
-    // Every title pixel is a 2x2 copy of the corresponding console pixel.
-    for (int d=0; d<5; ++d) {
-        auto glyph=ROM+0x2b02+("FM-16"[d]-32)*64;
-        for (int y=0; y<16; ++y)
-            for (int x=0; x<16; ++x)
-                CHECK(boot.video.frame[(44+y)*640+32+16*d+x] ==
-                      boot.video.palette[boot.mem[glyph+8*(y/2)+x/2]]);
-    }
+    // POST expands the packed wordmark and draws the six-color underline.
+    for (int y = 0; y < 20; ++y)
+        for (int x = 0; x < 112; ++x) {
+            auto bits = read(&boot.mem[ROM + 0x3e02 + y*14 + (x/16)*2]);
+            CHECK(boot.video.frame[(36+y)*640+32+x] ==
+                  ((bits & (0x8000 >> (x%16))) ? 0xffff : 0x0865));
+        }
+    for (int y = 57; y < 60; ++y)
+        for (int x = 0; x < 112; ++x)
+            CHECK(boot.video.frame[y*640+32+x] == boot.video.palette[66+x*6/112]);
     boot.run(15 * 400000);
     CHECK(countIs("0256"));
     boot.run(16 * 400000);

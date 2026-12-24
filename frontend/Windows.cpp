@@ -24,13 +24,13 @@ bool paused;
 
 // Device choices match FuryLink IDs. Zero is the host's empty slot.
 constexpr int ports = 4;
-constexpr Word loopback = 1, sampler = 2, toggleLine = Machine::Ethernet + 1;
+constexpr Word loopback = 1, sampler = 2, hdDrive = Machine::FuryDrive + 1, toggleLine = hdDrive + 1, insertDrive = toggleLine + 1, writeDrive = insertDrive + 1, ejectDrive = writeDrive + 1;
 constexpr const wchar_t *devices[] = {
     L"Empty", L"Loopback", L"Mono Sampler (440 Hz tone)", L"Serial Modem",
-    L"Printer", L"Scanner", L"Camera", L"Ethernet"
+    L"Printer", L"Scanner", L"Camera", L"Ethernet", L"FuryDrive F32", L"FuryDrive HD-256"
 };
 static_assert(std::size(devices) == toggleLine);
-constexpr int hardwareBase = 100, commandsPerPort = toggleLine + 1;
+constexpr int hardwareBase = 100, commandsPerPort = ejectDrive + 1;
 constexpr int commandFor(int port, Word action) {
     return hardwareBase + port * commandsPerPort + action;
 }
@@ -39,13 +39,17 @@ Word deviceAt(int port) {
     if (!machine->attached[port]) return 0;
     if (machine->samplers[port].installed) return sampler;
     auto id = machine->cards[port].id;
+    if (id==Machine::FuryDrive && machine->drives[port].model==2) return hdDrive;
     return id ? id : loopback;
 }
 
 void configure(Machine &m, int port, Word id) {
     if (id <= loopback) m.attach(port, id == loopback);
     else if (id == sampler) m.installSampler(port);
-    else m.installCard(port, id);
+    else if (id==hdDrive) {
+        m.installCard(port,Machine::FuryDrive);
+        m.drives[port].model=2;
+    } else m.installCard(port, id);
 }
 
 HMENU hardware;
@@ -53,18 +57,28 @@ void refreshPort(int port) {
     auto id = deviceAt(port);
     const auto &card = machine->cards[port];
     auto label = L"FuryLink &" + std::to_wstring(port + 1) + L"  -  " + devices[id];
+    const auto &drive=machine->drives[port];
+    if (card.id==Machine::FuryDrive) {
+        label+=drive.type ? L" - "+drive.path.filename().wstring() : L" (empty)";
+        if (drive.type) label+=drive.writable ? L" (writable)" : L" (read only)";
+        if (drive.dirty) label+=L" *";
+    }
     if (card.offline) label += card.id == Machine::Printer ? L" (no paper)" : L" (offline)";
     MENUITEMINFOW item{sizeof item};
     item.fMask = MIIM_STRING;
     item.dwTypeData = label.data();
     SetMenuItemInfoW(hardware, port, TRUE, &item);
     auto menu = GetSubMenu(hardware, port);
-    CheckMenuRadioItem(menu, commandFor(port, 0), commandFor(port, Machine::Ethernet),
+    CheckMenuRadioItem(menu, commandFor(port, 0), commandFor(port, hdDrive),
                        commandFor(port, id), MF_BYCOMMAND);
     auto action = card.id == Machine::Printer ? (card.offline ? L"Load Paper" : L"Remove Paper")
                                              : (card.offline ? L"Reconnect" : L"Disconnect");
+    for (auto item:{insertDrive,writeDrive,ejectDrive}) {
+        bool enable=card.id==Machine::FuryDrive && (item==ejectDrive ? drive.type && !card.active : !drive.type);
+        EnableMenuItem(menu,commandFor(port,item),MF_BYCOMMAND | (enable ? MF_ENABLED : MF_GRAYED));
+    }
     int line = commandFor(port, toggleLine);
-    ModifyMenuW(menu, line, MF_BYCOMMAND | MF_STRING | (card.id ? MF_ENABLED : MF_GRAYED), line, action);
+    ModifyMenuW(menu, line, MF_BYCOMMAND | MF_STRING | (card.id && card.id!=Machine::FuryDrive ? MF_ENABLED : MF_GRAYED), line, action);
 }
 
 void addHardwareMenu(HMENU bar) {
@@ -72,10 +86,13 @@ void addHardwareMenu(HMENU bar) {
     for (int port = 0; port < ports; ++port) {
         auto menu = CreatePopupMenu();
         AppendMenuW(menu, MF_STRING, commandFor(port, 0), L"Uninstall Hardware");
-        for (Word id = 1; id <= Machine::Ethernet; ++id)
+        for (Word id = 1; id <= hdDrive; ++id)
             AppendMenuW(menu, MF_STRING, commandFor(port, id), devices[id]);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, commandFor(port, toggleLine), L"Disconnect");
+        AppendMenuW(menu, MF_STRING, commandFor(port, insertDrive), L"Insert Image (Read Only)...");
+        AppendMenuW(menu, MF_STRING, commandFor(port, writeDrive), L"Insert Writable Image...");
+        AppendMenuW(menu, MF_STRING, commandFor(port, ejectDrive), L"Eject Image");
         AppendMenuW(hardware, MF_POPUP, UINT_PTR(menu), L"FuryLink");
         refreshPort(port);
     }
@@ -85,7 +102,23 @@ void addHardwareMenu(HMENU bar) {
 void hardwareCommand(int index) {
     int port = index / commandsPerPort;
     Word action = Word(index % commandsPerPort);
-    if (action == toggleLine)
+    auto &d=machine->drives[port];
+    if (action==ejectDrive) {
+        if (!machine->ejectDrive(port)) MessageBoxW(nullptr,L"Drive empty, busy or flush failed.",L"FuryDrive",MB_ICONERROR);
+    } else if (d.type) {
+        MessageBoxW(nullptr,L"Eject the mounted image first.",L"FuryDrive",MB_ICONINFORMATION);
+    } else if (action==insertDrive || action==writeDrive) {
+        if (machine->cards[port].id!=Machine::FuryDrive) return;
+        wchar_t name[32768]{};
+        OPENFILENAMEW dialog{sizeof dialog};
+        dialog.lpstrFile=name;
+        dialog.nMaxFile=32768;
+        dialog.Flags=OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+        dialog.lpstrFilter=d.model==2 ? L"HD-256\0*.f256\0" : L"F32\0*.f32\0";
+        std::error_code ec;
+        if (GetOpenFileNameW(&dialog) && ((!mounted.empty() && fs::equivalent(mounted,name,ec)) || !machine->mountDrive(port,fs::path(name),action==writeDrive)))
+            MessageBoxW(nullptr,L"Check image size, access and existing mounts.",L"FuryDrive",MB_ICONERROR);
+    } else if (action == toggleLine)
         machine->lineState(port, !machine->cards[port].offline);
     else if (action != deviceAt(port))
         configure(*machine, port, action);
@@ -168,6 +201,8 @@ void restart() {
         for (int port = 0; port < ports; ++port) {
             if (!machine->attached[port]) continue;
             configure(*fresh, port, deviceAt(port));
+            fresh->drives[port]=std::move(machine->drives[port]);
+            fresh->drives[port].sequential=~Addr{};
             auto &card = machine->cards[port];
             if (card.offline) fresh->lineState(port, true);
             fresh->cards[port].printed = std::move(card.printed);
@@ -198,6 +233,11 @@ bool publish(const fs::path &path, const std::vector<Byte> &bytes, bool replace)
 
 bool flush(HWND window) {
     auto &disk = machine->disk;
+    for (auto &d:machine->drives)
+        if (!d.flush()) {
+            if (window) MessageBoxW(window,L"FuryDrive flush failed. Retry before closing.",L"FM-16",MB_ICONERROR);
+            return false;
+        }
     if (!disk.dirty) return true;
     if (!publish(mounted, disk.image, true)) {
         if (window)
@@ -210,6 +250,10 @@ bool flush(HWND window) {
 }
 
 bool mountDisk(HWND window, const fs::path &path, Command mode) {
+    for (auto &d:machine->drives) {
+        std::error_code ec;
+        if (d.file && fs::equivalent(d.path,path,ec)) return false;
+    }
     // Flush before reading, including when reopening the same file.
     if (!flush(window)) return false;
     std::vector<Byte> image;
@@ -263,6 +307,9 @@ Word translate(WPARAM key) {
 
 LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
+    case WM_INITMENU:
+        for (int k=0;k<ports;k++) refreshPort(k);
+        return 0;
     case WM_COMMAND:
         if (LOWORD(w) >= hardwareBase && LOWORD(w) < commandFor(ports, 0)) {
             hardwareCommand(LOWORD(w) - hardwareBase);

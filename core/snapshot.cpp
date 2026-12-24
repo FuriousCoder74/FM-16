@@ -11,6 +11,8 @@ struct Archive {
     bool loading{};
     size_t cursor{};
     bool legacy{};
+    Addr version=3;
+    Machine *mounted=nullptr;
 
     static void require(bool ok) {
         if (!ok) throw std::runtime_error("invalid or incompatible FM-16 snapshot");
@@ -51,6 +53,58 @@ struct Archive {
         require(n<=limit);
         if (loading) q.resize(n);
         field(q);
+    }
+    // File-backed media are capabilities supplied by the running frontend.
+    // Never reopen a pathname from a snapshot or roll back an edited image.
+    void storage(Machine &m,int i) {
+        auto &d=m.drives[i];
+        auto &c=m.cards[i];
+        bool external=bool(d.file);
+        (*this)(d.model,d.type,d.count,d.completed,d.generation,d.lba,d.words,d.phase,
+                d.sequential,d.writable,d.dirty,d.writing,d.retry,d.sector,external);
+        require((d.model==1 || d.model==2) && (!d.type || d.type==d.model) &&
+                d.phase<2097152 && (!d.type || c.id==Machine::FuryDrive));
+        if (c.id==Machine::FuryDrive) {
+            if (c.active) {
+                require(d.type && d.count && d.lba<d.capacity() && d.count<=d.capacity()-d.lba &&
+                    d.words<=Addr(d.count)*256 && d.completed<d.count);
+                if (d.writing)
+                    require(d.words+c.tx.size()<=Addr(d.count)*256 && m.links[i].empty());
+                else require(m.links[i].size()<=d.words && c.tx.empty());
+            } else require(!c.next);
+            require(!d.retry || (d.dirty && d.writable && !c.active && d.lba<d.capacity()
+                              && d.completed<d.capacity()-d.lba));
+        }
+        if (external) {
+            require(d.type);
+            if (loading) {
+                auto &backing=mounted->drives[i];
+                require(backing.file && backing.type==d.type && backing.writable==d.writable &&
+                        backing.generation==d.generation && !backing.retry);
+                d.file=backing.file;
+                d.path=backing.path;
+            }
+            Tick digest=14695981039346656037ull;
+            std::array<Byte,65536> block;
+            auto f=d.file.get();
+            require(!std::fseek(f,0,SEEK_END) && std::ftell(f)==long(d.capacity()*512));
+            require(!std::fseek(f,0,SEEK_SET));
+            for (Addr n=0;n<d.capacity();n+=128) {
+                require(std::fread(block.data(),1,block.size(),f)==block.size());
+                for (Byte b:block) digest=(digest^b)*1099511628211ull;
+            }
+            Tick saved=digest;
+            field(saved);
+            require(saved==digest);
+        } else {
+            auto size=d.capacity()*512;
+            if (loading) {
+                require(!mounted->drives[i].file && cursor+size<=bytes.size());
+                d.image.resize(size);
+            }
+            require(d.image.size()==size);
+            field(d.image);
+        }
     }
     void machine(Machine &m) {
         auto &d=m.disk;
@@ -100,7 +154,7 @@ struct Archive {
             (*this)(c.id,c.length,c.error,c.width,c.height,c.x,c.y,c.seq,c.drops,
                 c.baud,c.framing,c.row,c.dial,c.plus,c.stale,c.active,c.done,c.offline,
                 c.carrier,c.online,c.echo,c.raster,c.live,c.fresh,c.next,c.answer,c.last);
-            require(!c.id || (c.id>=Machine::Modem && c.id<=Machine::Ethernet));
+            require(!c.id || (c.id>=Machine::Modem && c.id<=(version>=3 ? Machine::FuryDrive : Machine::Ethernet)));
             require(c.baud>=300 && c.baud<=57600 && c.plus<=3);
             queue(c.tx,c.capacity());
             queue(c.reply,512);
@@ -126,6 +180,8 @@ struct Archive {
         require(m.active<16 && m.owner>=-1 && m.owner<=1 && d.channel<4 &&
             (!d.busy || (d.offset<=d.end && d.end<=size)) && m.phase<24000000 &&
             v.mode<=5 && v.fetched>=0 && v.fetched<=25 && m.reg(ICON_INDEX)<=255);
+        if (version>=3)
+            for(int i=0;i<4;i++) storage(m,i);
         for(auto t:m.turn) require(t<10);
     }
 };
@@ -139,13 +195,17 @@ Tick checksum(std::span<const Byte> data) {
 Tick Machine::stateHash() {
     Archive a;
     a.bytes.reserve(mem.size()+disk.image.size()+2000000);
+    // Preserve the old state encoding when the expansion was never used.
+    a.version=2;
+    for (int i=0;i<4;i++)
+        if (cards[i].id==FuryDrive || drives[i].generation) a.version=3;
     a.machine(*this);
     return checksum(a.bytes);
 }
 void Machine::saveState(const std::string &path) {
     Archive a;
     a.bytes.reserve(mem.size()+disk.image.size()+2000000);
-    Addr magic=0x53363146,version=2;
+    Addr magic=0x53363146,version=3;
     a(magic,version);
     a.machine(*this);
     Tick hash=checksum(a.bytes);
@@ -156,7 +216,7 @@ void Machine::saveState(const std::string &path) {
     if (std::fclose(out) || written!=a.bytes.size()) throw std::runtime_error("snapshot write failed");
 }
 void Machine::loadState(const std::string &path) {
-    Archive::require(std::filesystem::file_size(path)<=96*1024*1024);
+    Archive::require(std::filesystem::file_size(path)<=1120ull*1024*1024);
     Archive a{file(path),true};
     Archive::require(a.bytes.size()>=16);
     a.cursor=a.bytes.size()-8;
@@ -167,8 +227,12 @@ void Machine::loadState(const std::string &path) {
     a.cursor=0;
     Addr magic{},version{};
     a(magic,version);
-    Archive::require(magic==0x53363146 && (version==1 || version==2));
+    Archive::require(magic==0x53363146 && (version>=1 && version<=3));
     a.legacy=version==1;
+    a.version=version;
+    a.mounted=this;
+    for (auto &d:drives)
+        if (d.file && version<3) throw std::runtime_error("unmount FuryDrive media first");
     Machine next;
     a.machine(next);
     Archive::require(a.cursor==a.bytes.size());

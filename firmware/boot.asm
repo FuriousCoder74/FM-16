@@ -53,7 +53,8 @@ ldi r0,240
 st r0,[r12],D0_SRC_H-MODEL
 ret
 draw_bar:
-ldi r2,spectrum&65535
+call expand_spectrum
+ldi r2,0
 ldi r4,32
 ldi r6,0
 ldi r7,32
@@ -61,30 +62,65 @@ ldi r5,640
 bar:
 call copy
 add r2,r5
-ldi r0,(spectrum&65535)+2560
+ldi r0,2560
 cmp r0,r2
 jnz more
-ldi r2,spectrum&65535
+ldi r2,0
 more:
 add r6,r5
 dec r4
 jnz bar
-; Center the 16-pixel machine name on the ordinary 8-pixel heading.
+ldi r0,240
+st r0,[r12],D0_SRC_H-MODEL
+; Palette auto-increment continues after the 65 system colors.
+ldi r2,logo_colors&65535
+ldi r4,7
+logo_palette:
+lpm r0,[r2]
+st r0,[r12],COLOR-MODEL
+inc r2
+inc r2
+dec r4
+jnz logo_palette
 ldi r2,machine_title&65535
-ldi r4,8
-ldi r5,80
-ldi r6,44*640+32
+ldi r6,36*640+32
+ldi r4,20
+ldi r0,19
+st r0,[r12],D0_SRC_H-MODEL
 title_row:
+ldi r10,probe_buffer
+ldi r11,19
+ldi r5,7
+title_word:
+lpm r0,[r2]
+inc r2
+inc r2
+ldi r8,4
+call expand_title
+dec r5
+jnz title_word
+push r2
+ldi r2,probe_buffer
+ldi r5,112
 call copy
+pop r2
 ldi r0,640
 add r6,r0
-call copy
-ldi r0,640
-add r6,r0
-add r2,r5
 dec r4
 jnz title_row
-ldi r8,48*640+32+80
+ldi r0,240
+st r0,[r12],D0_SRC_H-MODEL
+ldi r2,logo_stripe&65535
+ldi r5,112
+ldi r6,57*640+32
+ldi r4,3
+title_stripe:
+call copy
+ldi r0,640
+add r6,r0
+dec r4
+jnz title_stripe
+ldi r8,48*640+32+112
 ldi r9,32
 ldi r10,heading&65535
 call print
@@ -145,22 +181,13 @@ jz erase
 ldi r1,32
 cmp r0,r1
 jl loop
-ldi r1,95
-cmp r0,r1
-jg loop
-ldi r1,32
-cmp r11,r1
-jge loop
-mov r2,r11
-ldi r3,16
-stb r0,[r2]
-inc r11
-call glyph
-jmp loop
+jmp input_char
 erase:
 ldi r0,0
 cmp r11,r0
 jz loop
+jmp input_erase
+erase_cell:
 dec r11
 ldi r0,8
 sub r8,r0
@@ -193,12 +220,12 @@ jz diskload
 ldi r10,cmdagain&65535
 call matches
 jz rerun
-ldi r10,cmdrun&65535
-call matches
-jz diskload
 ldi r10,cmddir&65535
 call matches
 jz directory
+ldi r10,dir_prefix&65535
+call prefix
+jz dir_path
 ldi r10,cmdinfo&65535
 call matches
 jz info
@@ -221,9 +248,23 @@ jz report
 ldi r10,writable&65535
 jmp report
 directory:
+ldi r10,3
+ldi r11,16
+dir_path:
 call fs_open
+ldb r0,[r10]
+test r0,r0
+jz dir_page
+call fs_require
+ld r0,[r4],12
+ldi r1,1
+test r0,r1
+jz fs_missing
+ld r0,[r4],14
+st r0,[r6],cwd
+call check_directory
 dir_page:
-ldi r10,0x8000
+ldi r10,directory_buf
 ldi r11,18
 entry:
 ld r0,[r10],12
@@ -259,7 +300,9 @@ ldi r1,0xffe0
 and r10,r1
 ldi r1,32
 add r10,r1
-ldi r1,0x8800
+ldi r6,session
+ldi r7,19
+ld r1,[r6],dir_end
 cmp r10,r1
 jnz entry
 ldi r6,session
@@ -458,7 +501,7 @@ check_error: .string " KIB     FAILED"
 check_ok: .string " KIB     OK         "
 version_text:
 .byte 10
-.string "FURYOS  0.1"
+.string "FURYOS  2.0"
 .byte 10,10,0
 devices: .string "FURYLINK     INSTALLED DEVICES  "
 .byte 0
@@ -466,7 +509,7 @@ prompt: .string "READY."
 .byte 10
 .string "> "
 .byte 0
-nodisk: .string "NO DISK DETECTED."
+nodisk: .string "NO INTERNAL DISK."
 .byte 10,0
 unknown: .string "?  TYPE HELP"
 .byte 10,0
@@ -478,19 +521,22 @@ cmdmem: .string "MEM"
 .byte 0
 cmddir: .string "DIR"
 .byte 0
-cmdrun: .string "RUN BOOT.EXE"
-.byte 0
 cmdinfo: .string "DISKINFO"
 .byte 0
 readonly: .string "FURYDISK 32 MIB   READ-ONLY"
 .byte 10,0
 writable: .string "FURYDISK 32 MIB   READ/WRITE"
 .byte 10,0
-helptext: .string "HELP   HELP FILES   MEM   DIR   DISKINFO\nDISKLOAD   RUN BOOT.EXE   RUN"
+helptext: .string "HELP FILES   MEM   DIR   DISKINFO   VOLUMES   DEVICES\nDISKLOAD   RUN FILE   RUN   LABEL   EJECT   FREE   ASSIGN"
 .byte 10,0
 invalid: .string "DISK ERROR OR UNSUPPORTED BOOT IMAGE."
 .byte 10,0
+.byte 0
+.org 0xf018b0
+.include "drive.inc"
 .org 0xf02000
+.include "storage.inc"
+.org 0xf02c80
 .include "assets.inc"
 .org 0xf05e00
 .include "irq.inc"
@@ -499,4 +545,5 @@ invalid: .string "DISK ERROR OR UNSUPPORTED BOOT IMAGE."
 .include "files.inc"
 .org 0xf06f00
 .include "services.inc"
+.include "volumes.inc"
 .org 0xf08000

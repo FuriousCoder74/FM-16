@@ -32,16 +32,28 @@ ld r1,[r12],DISK_STATUS-MODEL
 dec r1
 jz api_busy
 ld r1,[r12],D1_STATUS-MODEL
+push r5
 ldi r5,1
 test r1,r5
+pop r5
+jnz api_busy
+ld r1,[r6],service
+test r1,r1
 jnz api_busy
 st r14,[r6],saved_sp
 st r15,[r6],saved_sp+2
+st r5,[r6],request_hi
+ldi r5,1
 st r5,[r6],service
 st r0,[r6],operation
 st r2,[r6],buffer
 st r3,[r6],buffer+2
 st r4,[r6],requested
+ldi r1,9
+cmp r0,r1
+jc extended_file
+ldi r1,0
+st r1,[r6],request_hi
 test r0,r0
 jz api_open
 ldi r1,7
@@ -50,10 +62,7 @@ jz api_create
 ld r1,[r6],handle
 test r1,r1
 jz api_fail
-ld r1,[r6],volume
-ld r5,[r12],MEDIA_GEN-MODEL
-cmp r1,r5
-jnz api_fail
+call check_handle
 ldi r1,6
 cmp r0,r1
 jz api_poll
@@ -81,7 +90,7 @@ ldi r0,2
 test r1,r0
 jnz api_fail
 ld r1,[r6],file_head
-ldi r0,35
+ld r0,[r6],first_user
 cmp r1,r0
 jnc api_fail
 jmp api_transfer
@@ -127,23 +136,16 @@ jnc api_end
 inc r1
 api_end:
 call check_end
-ld r8,[r6],position
-ld r9,[r6],position+2
-ldi r0,7
-shl r9,r0
-ldi r0,9
-shr r8,r0
-or r9,r8
-ld r8,[r6],file_head
+call seek_position
 api_cluster:
-ldi r1,4
+ld r1,[r6],spc
 cmp r9,r1
-jnc api_sector
+jnc seek_more
+api_next_cluster:
 sub r9,r1
 mov r4,r8
-add r4,r4
-ldi r5,18
-ld r8,[r4]
+call fat_next
+mov r8,r4
 jmp api_cluster
 api_sector:
 mov r0,r8
@@ -179,7 +181,7 @@ ldi r3,16
 call fs_write
 jmp api_advance
 api_partial:
-ldi r2,0x8800
+ldi r2,transfer_buf
 ldi r3,18
 call fs_read
 ld r0,[r6],position
@@ -216,7 +218,7 @@ dec r1
 jnz api_store
 mov r0,r10
 ldi r1,1
-ldi r2,0x8800
+ldi r2,transfer_buf
 ldi r3,18
 call fs_write
 api_advance:
@@ -241,6 +243,9 @@ st r0,[r6],position+2
 api_bumped:
 ret
 api_async:
+ld r4,[r6],device
+test r4,r4
+jnz link_async
 st r0,[r12],LBA-MODEL
 st r1,[r12],SECTORS-MODEL
 st r2,[r12],TARGET-MODEL
@@ -251,16 +256,32 @@ dec r0
 jnz api_fail
 st r1,[r6],pending_read
 jmp api_tell
+poll_link:
+call drive_flags
+ldi r1,24
+and r0,r1
+ldi r1,8
+cmp r0,r1
+jnz api_fail
+ld r0,[r12],D1_STATUS-MODEL
+ldi r1,2
+cmp r0,r1
+jnz api_fail
+jmp poll_ok
 api_poll:
 ld r1,[r6],pending_read
 test r1,r1
 jz api_fail
 ldi r0,0
 st r0,[r6],pending_read
+ld r0,[r6],device
+test r0,r0
+jnz poll_link
 ld r0,[r12],DISK_STATUS-MODEL
 ldi r1,2
 cmp r0,r1
 jnz api_fail
+poll_ok:
 ldi r11,512
 call bump_position
 jmp api_tell
@@ -285,6 +306,9 @@ api_create:
 test r4,r4
 jz api_fail
 api_open:
+ld r1,[r6],pending_read
+test r1,r1
+jnz extended_busy
 ldi r0,16
 cmp r3,r0
 jnz api_fail
@@ -298,15 +322,18 @@ st r0,[r6],handle
 st r0,[r6],pending_read
 st r0,[r6],position
 st r0,[r6],position+2
-call fs_mount
+call mount_program
+st r10,[r6],buffer
 ld r0,[r6],operation
 test r0,r0
 jz api_lookup
+api_allocate:
 call fs_writable
 ld r0,[r6],requested
 st r0,[r6],file_size
-ldi r0,0
+ld r0,[r6],request_hi
 st r0,[r6],file_high
+ldi r0,0
 st r0,[r6],file_head
 st r0,[r6],file_kind
 jmp create_file
@@ -335,6 +362,7 @@ ldi r4,8
 shl r0,r4
 jmp api_finish
 api_close:
+call volume_sync
 ldi r0,0
 st r0,[r6],handle
 api_tell:
@@ -344,6 +372,13 @@ api_ok:
 ldi r0,0
 jmp api_finish
 api_fail:
+ldi r0,0
+st r0,[r6],async_start
+ld r1,[r6],handle
+test r1,r1
+jnz api_restore
+st r0,[r6],pending_read
+api_restore:
 ld r14,[r6],saved_sp
 ld r15,[r6],saved_sp+2
 ldi r0,1
@@ -490,9 +525,9 @@ iret
 .equ free_page,222
 .equ edit_page,224
 check_directory:
-ldi r2,0x9000
+ldi r2,seen_buf
 ldi r3,18
-ldi r1,1024
+ldi r1,2048
 ldi r0,0
 clear_seen:
 st r0,[r2]
@@ -508,7 +543,7 @@ mov r2,r4
 ldi r0,4
 shr r2,r0
 add r2,r2
-ldi r0,0x9000
+ldi r0,seen_buf
 add r2,r0
 ldi r0,1
 shl r0,r4
@@ -517,13 +552,11 @@ test r1,r0
 jnz fs_bad
 or r1,r0
 st r1,[r2]
-mov r2,r4
-add r2,r2
-ld r4,[r2]
+call fat_next
 ldi r0,65535
 cmp r4,r0
 jz first_page
-ldi r0,35
+ld r0,[r6],first_user
 cmp r4,r0
 jnc fs_bad
 jmp check_page
@@ -532,8 +565,8 @@ ld r0,[r6],cwd
 fetch_page:
 st r0,[r6],page
 call fs_cluster
-ldi r1,4
-ldi r2,0x8000
+ld r1,[r6],spc
+ldi r2,directory_buf
 ldi r3,18
 call fs_read
 ret
@@ -544,7 +577,7 @@ jnz fetch_page
 ret
 another_page:
 ld r2,[r6],page
-add r2,r2
+call fat_pointer
 ldi r3,18
 ld r0,[r2]
 ldi r1,65535
@@ -555,29 +588,33 @@ ldi r0,1
 test r0,r0
 ret
 grow_directory:
-ldi r4,35
+ld r4,[r6],first_user
 ldi r3,18
 find_page:
-ldi r1,16369
+ld r1,[r6],cluster_limit
 cmp r4,r1
 jc fs_bad
 mov r2,r4
-add r2,r2
+call fat_pointer
 ld r0,[r2]
 test r0,r0
 jz page_available
 inc r4
 jmp find_page
 page_available:
+mov r2,r4
+call fat_change
 ldi r0,65535
 st r0,[r2]
 ld r2,[r6],page
-add r2,r2
+call fat_change
 st r4,[r2]
 st r4,[r6],page
-ldi r2,0x8000
+ldi r2,directory_buf
 ldi r0,0
-ldi r1,1024
+ld r1,[r6],cluster_bytes
+ldi r5,1
+shr r1,r5
 page_clear:
 st r0,[r2]
 inc r2
@@ -587,9 +624,9 @@ jnz page_clear
 ; Initialize on disk before the FAT makes the extension reachable.
 mov r0,r4
 call fs_cluster
-ldi r1,4
-ldi r2,0x8000
+ld r1,[r6],spc
+ldi r2,directory_buf
 ldi r3,18
 call fs_write
-ldi r4,0x8000
+ldi r4,directory_buf
 ret

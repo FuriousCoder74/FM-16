@@ -100,6 +100,11 @@ void Machine::attach(int i, bool on) {
     inputEvent("link",i,on);
     linkControl[i] = {};
     samplers[i] = {};
+    if (cards[i].id == FuryDrive) {
+        auto gen = drives[i].generation + 1;
+        drives[i] = {};
+        drives[i].generation = gen;
+    }
     cards[i] = {};
     attached[i] = on;
     links[i].clear();
@@ -169,6 +174,11 @@ bool Machine::ready(Addr p, bool store) {
     if (!attached[k])
         return true;
     auto &c=cards[k];
+    if (c.id==FuryDrive && p%256==(store ? 16 : 14) &&
+        (!c.active || drives[k].writing!=store))
+        return true; // let an invalid PIO direction fault instead of stalling
+    if (c.id==FuryDrive && store && p%256==16)
+        return c.tx.size()<256 && drives[k].words+c.tx.size()<Addr(drives[k].count)*256;
     if (c.id && store && p%256==16)
         return c.tx.size()<c.capacity() && !(c.id==Ethernet && c.active);
     return store ? (p % 256 != 16 || links[k].size() < 16) : (p % 256 != 14 || !links[k].empty());
@@ -203,6 +213,8 @@ bool Machine::endpoint(Addr p, bool store, Word &v, bool commit, bool viaDMA) {
     auto &c=cards[k];
     if (c.id && (store ? (c.id==Camera || c.id==Scanner || (c.id==Printer && !c.active))
                        : c.id==Printer)) return false;
+    if (c.id==FuryDrive && (!c.active || drives[k].writing!=store))
+        return false;
     if (samplers[k].installed && store)
         return false;
     if (viaDMA && !(linkControl[k].dma & (store ? 2 : 1)))
@@ -211,6 +223,8 @@ bool Machine::endpoint(Addr p, bool store, Word &v, bool commit, bool viaDMA) {
         return true;
     if (!ready(p, store))
         return false;
+    if (c.id==FuryDrive)
+        return drivePort(k,store,v);
     if (c.id && store) {
         c.tx.push_back(v);
         if (!c.next && c.id!=Ethernet)

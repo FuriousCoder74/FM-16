@@ -48,7 +48,7 @@ decides when to hand over the results.
 
 Start with [a complete program](#first), or turn to the [instruction
 tables](#isa) and [system registers](#system). This edition covers the
-revision 1 machine and FuryOS 0.1. Addresses and opcode IDs in tables
+revision 1 machine and FuryOS 2.0. Addresses and opcode IDs in tables
 are hexadecimal. Counts and time intervals are decimal unless marked.
 
 \clearpage
@@ -857,6 +857,13 @@ after each sector commits. Leave media mounted until completion.
 
 # FuryOS and storage formats
 
+## Expansion storage
+
+The internal F32 remains the cold boot source. `VOLUMES` lists the
+optional F32 and HD-256 cards. Use `COPY DISK:/BOOT.EXE LINK2:/DEMO.EXE`
+and `RUN LINK2:/DEMO.EXE` to launch a copy. The [FuryOS reference](../FuryOS.md)
+covers names, aliases, FAT geometry and extended calls.
+
 ## Launching a file
 
 `DISKLOAD` starts the root BOOT.EXE. `RUN NAME` starts a file in the
@@ -926,6 +933,10 @@ byte for metadata. The table uses decimal function numbers.
 | 6 | Poll asynchronous read | Release voices, set MASTER from R2 |
 | 7 | Create name at R2:R3, R4 bytes | Dequeue a key into R1 |
 | 8 | Read timestamp and flags | Unassigned |
+| 9 | Open a path at R2:R3 | Unassigned |
+| 10 | Create path at R2:R3, R4:R5 bytes | Unassigned |
+| 11 | Volume R2 info to 32 bytes at R4:R5 | Unassigned |
+| 12 | Request flush for volume R2 | Unassigned |
 
 **File calls.** One file can be open. Use uppercase NUL-terminated names,
 at most 12 characters. Names and synchronous buffers reside in the first
@@ -1086,7 +1097,7 @@ registers, timing, boot disks and examples.
 
 | Offset | Name | Meaning |
 |:------|:----------|:------------------------------------------------|
-| 00 | ID | FFFF absent, 1 loopback, 2 sampler, 3 modem, 4 printer, 5 scanner, 6 camera, 7 Ethernet |
+| 00 | ID | FFFF absent, 1 loopback, 2 sampler, 3 modem, 4 printer, 5 scanner, 6 camera, 7 Ethernet, 8 FuryDrive |
 | 02 | MAKER | 4616 for built-in profiles |
 | 04 | VER | Device revision |
 | 06 | CAPS | Capability word |

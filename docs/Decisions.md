@@ -427,3 +427,23 @@ Mac playback and stereo WAV exports share the signed 16-bit line signal.
 Bypass scales each DAC code by 16. Filtering can use the low four bits.
 A stereo WAV frame now occupies four bytes. See the
 [output measurements](Clover.md) for the reference boot and filter results.
+
+## 043 — FuryOS 2.0 and optional FuryDrive storage
+
+The revision 1 machine retains its internal drive, 32 KiB ROM, guest
+memory and clock schedules. External storage is an optional ID 8
+[FuryLink profile](peripherals.md). The ROM uses Core 0, DMA 1 and the
+existing file workspace. A repeating 32-pixel dither pattern and a packed
+startup wordmark make space for the drivers. To regenerate the checked-in
+asset table, install ImageMagick and run
+`python3 firmware/resources.py firmware/assets.inc`.
+
+External images use synchronous sector I/O with a one-sector staging
+buffer. A failed write retains that sector for retry. Flush and eject
+require successful host synchronization. This avoids queued generations
+and bounds memory on Pi. It does not provide filesystem transactions.
+Snapshot v3 embeds test media and records a digest of file-backed images.
+Restore requires the same media contents, generation and access already
+mounted in that slot. No host path is restored from the snapshot. Older
+versions still require matching ROM bytes. Input recordings alone do not
+contain backing images, host insertions or host I/O failures.

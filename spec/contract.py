@@ -41,6 +41,8 @@ for i in range(4):
         (0xf10000+i*256,f'L{i}_','ID MAKER VER CAPS STATUS CTRL CMD IN OUT SIZE IRQ MASK DMA'),
         (0xf20540+i*48,f'V{i}_','GATE FREQ_A FREQ_B MIX PAN START START_H END END_H LOOP LOOP_H RATE ATTACK RELEASE WAVES DECAY SUSTAIN FILTER DRIVE CRUSH FX FX_PARAMS FX_MIX FX_BASE')]:
         block(base,' '.join(prefix+k for k in fields.split()))
+    block(0xf10040+i*256,' '.join(f'L{i}_FD_'+k for k in
+        'TYPE SECTOR_BYTES CAP_LO CAP_HI LBA_LO LBA_HI COUNT FLAGS ERROR DONE GEN_LO GEN_HI OUT_FREE'.split()))
     block(0xf10020+i*256,f'L{i}_PEAK')
     block(0xf10022+i*256,' '.join(f'L{i}_'+k for k in
         'BYTES FLAGS ERROR WIDTH HEIGHT X Y SEQ DROPS BAUD FRAMING MAC0 MAC1 MAC2 ROW'.split()))

@@ -132,3 +132,24 @@ Screenshots and the card image go to `build-pi/qemu/`. Read the card's logs with
 - FuryStudio's native Mac editors are not included. PrismPaint and CloverTracker run as FuryOS disks instead.
 - FuryLink camera and scanner have no image source, as on Windows. The sampler hears a 440 Hz tone.
 - There is no real-time clock, networking or Bluetooth.
+
+## Optional FuryDrive media
+
+In the FuryLink menu select an F32 or HD-256 with left/right. Press R to
+insert or eject its image. For SD backing, put a working copy at
+`FM16/LINK1.F32` or `FM16/LINK2.F256`, replacing the number with the
+chosen port. The original internal library and saves remain separate.
+
+For USB, set `usb_hd_port = 2` in `FM16/fm16.txt` and install an HD-256 on
+port 2. Connect a single USB FAT32 partition with a 256 MiB
+`FURYHD.F256` at its root. Press R to mount it. Use
+[the SDK](../docs/FurySDK.md#furydrive-images) to create the image on
+a computer before copying it onto the device. Extra partitions are
+rejected. The guest sees only the image. The host excludes the boot disk
+and mounts USB with noexec, nodev and nosuid.
+
+Expansion images default to read-only. `furydrive_writes = yes` allows
+direct writes to working copies. Eject with R and wait for successful
+ejection before unplugging. For a guest EJECT wait for the USB unmount
+message. Unexpected removal can lose writes. These expansion paths have
+been cross-compiled. Physical USB and board performance remain unverified.

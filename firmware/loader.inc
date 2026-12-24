@@ -4,6 +4,9 @@ ldi r2,session
 ldi r3,19
 ldi r0,0
 st r0,[r2],56
+st r0,[r2],alias_root
+st r0,[r2],device
+st r0,[r2],generation_hi
 ld r0,[r12],MEDIA_GEN-MODEL
 st r0,[r2],26
 ldi r0,2
@@ -359,9 +362,14 @@ ldi r2,session
 ldi r3,19
 ldi r4,0x4616
 st r4,[r2]
-ld r4,[r12],MEDIA_GEN-MODEL
+ld r4,[r2],volume
 st r4,[r2],2
+ld r4,[r2],device
+st r4,[r2],boot_drive
+ld r4,[r2],generation_hi
+st r4,[r2],boot_hi
 st r0,[r2],196
+st r0,[r2],210
 st r0,[r2],48
 call clear_handlers
 ld r4,[r2],56
@@ -427,7 +435,8 @@ dec r1
 jnz boot_name
 ldi r10,name_copy
 ldi r11,19
-jmp fs_run
+call mount_selected
+jmp run_mounted
 sector:
 push r2
 push r3

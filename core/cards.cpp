@@ -4,7 +4,7 @@ namespace fm {
 constexpr Tick hz = 24000000;
 
 void Machine::installCard(int k, Word id) {
-    if (unsigned(k) >= 4 || id < Modem || id > Ethernet)
+    if (unsigned(k) >= 4 || id < Modem || id > FuryDrive)
         return;
     attach(k, true);
     inputEvent("card", k, id);
@@ -29,7 +29,7 @@ void Machine::cardError(int k, Word why) {
 }
 
 void Machine::lineState(int k, bool offline) {
-    if (unsigned(k) >= 4 || !cards[k].id)
+    if (unsigned(k) >= 4 || !cards[k].id || cards[k].id==FuryDrive)
         return;
     inputEvent("line", k, offline);
     auto &c = cards[k];
@@ -93,6 +93,8 @@ bool Machine::cardRegister(int k, unsigned off, bool store, Word &v) {
     auto &rx = links[k];
     if (off == 14 || off == 16)
         return endpoint(L0_ID + 256 * k + off, store, v, true, false);
+    if (c.id == FuryDrive && (store || off >= 32))
+        return driveRegister(k, off, store, v);
     if (store) {
         if (off == 12 && !v)
             return true;
@@ -442,6 +444,8 @@ void Machine::cardTick() {
             continue;
         if (c.next <= ticks) {
             c.next = 0;
+            if (c.id == FuryDrive)
+                driveTick(k);
             if (c.id == Modem)
                 serialTick(k);
             if (c.id == Scanner || c.id == Camera)
