@@ -27,6 +27,8 @@
 .equ count,song+6
 .equ notes,song+8
 .equ patches,notes+512
+.equ tie_cell,1
+.equ tied_deadline,65534
 .section DRAM
 .word 0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 .org 0x100a00
@@ -73,9 +75,9 @@ ldi r4,notes
 ldi r5,16
 check_note:
 ldb r0,[r4]
-ldi r1,0
+ldi r1,2
 cmp r0,r1
-jz valid_note
+jnc valid_note
 ldi r1,24
 cmp r0,r1
 jnc bad_disk
@@ -712,6 +714,11 @@ st r0,[r6],message
 ldi r11,0
 stop_channel:
 call note_off
+mov r4,r11
+add r4,r11
+ldi r5,16
+ldi r0,65535
+st r0,[r4],deadlines
 inc r11
 ldi r0,4
 cmp r11,r0
@@ -816,14 +823,46 @@ call row_ptr
 ldi r11,0
 chord:
 call patch_ptr
+; A tie can only continue an attack that deferred its release last row.
+mov r2,r11
+add r2,r11
+ldi r3,16
+ld r10,[r2],deadlines
 ld r0,[r4],22
 ldi r1,0
 cmp r0,r1
-jnz silent
+jnz muted
+ldi r0,tied_deadline
+cmp r10,r0
+jz check_tie
 ldb r10,[r8]
+ldi r1,2
 cmp r10,r1
-jz silent
+jnc silent
 call trigger
+check_tie:
+; Adjacent patterns are contiguous. Never tie across a playback loop.
+ld r0,[r6],step
+ldi r1,15
+cmp r0,r1
+jnz look_ahead
+ld r0,[r6],transport
+ldi r1,2
+cmp r0,r1
+jnz gate_row
+ld r0,[r6],pattern
+inc r0
+ld r1,[r6],count
+cmp r0,r1
+jz gate_row
+look_ahead:
+ldb r0,[r8],4
+ldi r1,tie_cell
+cmp r0,r1
+jnz gate_row
+ldi r0,tied_deadline
+jmp set_off
+gate_row:
 ; Exact integer floor(duration * gate / 100), without overflowing 16 bits.
 ld r0,[r6],duration
 mov r1,r0
@@ -836,6 +875,11 @@ mul r1,r3
 div r1,r2
 add r0,r1
 jmp set_off
+muted:
+ldi r0,tied_deadline
+cmp r10,r0
+jnz silent
+call note_off
 silent:
 ldi r0,65535
 set_off:
@@ -896,6 +940,9 @@ jz toggle_write
 ldi r0,8
 cmp r8,r0
 jz rest
+ldi r0,76
+cmp r8,r0
+jz tie
 ldi r0,49
 cmp r8,r0
 jl check_octave
@@ -1062,6 +1109,10 @@ cmp r0,r1
 jnz put
 call palette
 jmp header
+tie:
+call stop
+ldi r10,tie_cell
+jmp put
 rest:
 call stop
 ldi r10,0

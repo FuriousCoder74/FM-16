@@ -55,7 +55,7 @@ The app contains its own copies of the headless emulator, FuryOS ROM, SDK script
 Choose **File → Open Firefly Demo** and press **Space**. [Hear the guest render](audio/firefly.wav) or [open the project](../studio/Firefly.clover). Four patterns at 120 BPM last eight seconds. The score, sample and effect buffers occupy 38,594 of 131,072 ARAM bytes.
 
 - Select Lantern and open **Source**. The pluck plays its attack once and loops frames 700–2099. Its delay uses 16 KiB.
-- Try Ember bass in **Mod**. Hold a piano key and vary filter envelope depth. A triangle LFO also moves cutoff. **Source** controls tuning, gain, pulse width, ring modulation, hard sync and soft saturation.
+- Try Ember bass in **Filter & Mod**. Hold a piano key and vary filter envelope depth. A triangle LFO also moves cutoff. **Source** controls tuning, gain, pulse width, ring modulation and hard sync.
 - Flutter uses the LFO for pulse width. Spark filters noise through high-pass and reverb.
 - Use **Instrument → Save Instrument…** to build a library of .clovervoice files. **Load Instrument…** replaces the selected channel settings and sample while preserving the patterns.
 
@@ -75,30 +75,47 @@ Mount the disk, restart FM-16 and press **Return**. Select channel 2 and press *
 
 1. Press **Space**. The app builds a temporary 32 MiB FuryDisk, runs FuryOS and captures the guest's stereo output. Allow a few seconds. Subsequent plays reuse the last render until the music changes.
 2. Stop with **Space** or **Esc**. Click **Song** to switch to **Pattern** and choose pattern 02. The repeat button controls looping.
-3. Select a grid cell. **Audition** is on by default. Hold a piano key, drag across the piano, or hold one of the labeled letter keys. Try holding **N** and dragging Mix B or Effects → Cutoff. Release to hear the envelope tail. The score, cursor and undo history stay put while auditioning. Parameter edits still count as edits.
+3. Select a grid cell. **Audition** is on by default. Hold a piano key, drag across the piano, or hold one of the labeled letter keys. Try holding **N** and dragging Mix B or **Filter & Mod → Base cutoff**. Release to hear the envelope tail. The score, cursor and undo history stay put while auditioning. Parameter edits still count as edits.
 4. Press **Tab** or click **Write** to hear and enter each note. The cursor advances one row. **Delete** and **Rest** explicitly enter rests in either mode. Use the arrow keys to move and **− / +** to change octave. Press **Tab** again to return to Audition.
-5. Click a track header to edit its voice. The **M** button mutes it in the rendered score. The pencil renames it. Choose a shape for each oscillator, drag the mix and pan controls and edit the envelope. Both oscillators follow Clover's native sequencer pitch. Filter zero bypasses the filter. Gate sets the percentage of a row before release.
+5. Click a track header to edit its voice. The **M** button mutes it in the rendered score. The pencil renames it. Choose a shape for each oscillator, drag the mix and pan controls and edit the envelope. Both oscillators follow Clover's native sequencer pitch. An effective cutoff of zero bypasses the filter. Gate sets the percentage of the final row before release.
 6. Click the tempo number for direct entry or use the neighboring buttons. The pattern controls insert a blank pattern, duplicate the selection or remove it. A project holds one to eight patterns. Each has 16 sixteenth-note rows. All patterns share four instruments.
 7. **⌘Z** undoes an edit and **⇧⌘Z** redoes it. Use **⌘S** to save a `.clover` project and **⌘O** to reopen one. **File → Open Moonrise Demo** restores the bundled song.
 
-The piano uses the emulator's Clover core directly for immediate solo monitoring. The last key pressed takes over. Holding a key controls the gate and lets you hear even a muted track. Release follows the current patch. Song and pattern playback use the native player and respect gate percentage and mute.
+To play along on the Mac, start **Song** or **Pattern** playback in **Audition**. Select a track header or use the left and right arrows to choose a sound. Play the keyboard or drag across the on-screen piano. The backing track keeps playing, including when you switch sounds. To practice a part by yourself over the other tracks, mute its channel before starting playback.
+
+The Mac piano uses a separate Clover preview for one live note at a time, even on a muted track. The last key pressed takes over. Holding a key controls the gate and releasing it follows the current patch. Live notes stay out of the project and exports. Writing a note or editing the instrument stops playback.
+
+### Hold a note across rows
+
+In **Write**, enter a note, then press **T** or click **Tie** beside the piano once for each extra sixteenth. Each **TIE** continues the same voice without restarting the envelope or sample. Use **Delete** to replace a tie with a rest, or enter a note to start a fresh attack. Like Rest, Tie edits the grid in either mode. **L** also inserts a tie in both editors.
+
+For a quarter note, set **Gate** to 100% and enter a note followed by three ties. At 50% Gate the same sequence holds for three and a half rows before release. For a sustained sound, check the instrument's Sustain level. A one-shot sample still ends when it runs out of audio. Enable Loop PCM for longer holds.
+
+In **Song** playback a tie on the first row can continue the last note of the preceding pattern. Playback always starts fresh, so a tie at the start of an isolated pattern or after a rest is silent. Ties never wrap from the end of playback to the start.
 
 ## Play a sample
 
 Try **File → Open Undertow Sampler Demo** and press **Space**. [Listen to the guest render](audio/undertow.wav) or [open the project](../studio/Undertow.clover). The first channel plays a sampled pluck through delay. The other three use phaser, chorus and reverb.
 
 1. Select a track. Choose **Load sample…** or **⌘I** and pick an integer PCM WAV, AIFF or saved [CloverSampler disk](audio/CloverSampler.md). **File → Load Pluck Sample** supplies a short example.
-2. Set octave 4 and hold **Z** to play C4 at the recording's original speed. Higher keys speed it up and lower keys slow it down. **Loop** repeats the region marked in **Source**, initially the whole clip. **Back to synth** removes the sample from the voice. Undo restores it.
+2. Set octave 4 and hold **Z** to play C4 at the recording's original speed. Higher keys speed it up and lower keys slow it down. Loading a sample opens **Source**. **Loop** repeats the marked region, initially the whole clip. **Back to synth** removes the sample from the voice. Undo restores it.
 3. Use **Audition** to test the sound. The existing envelope and effects still apply. A very short gate or low sustain can cut off the sound. **Tab** enables note entry.
 4. Save the project to embed the audio. The converter mixes down to mono and resamples to signed 8-bit PCM at 22,050 Hz. A second uses 22,050 bytes. Use **Source → Trim to region** to remove audio outside the markers. Undo restores it. Clips too large for ARAM need shortening before import.
 
 ## Shape a voice
 
+| Inspector tab | Controls |
+|---|---|
+| **Sound** | Choose oscillator waveforms, mix A and B, set pan, shape the amplitude envelope and set Gate. For a sampled voice, **Edit in Source** opens the sample editor. |
+| **Effects** | Set Drive, soft saturation and the bitcrusher, then choose a voice effect. |
+| **Source** | Set tuning, gain and pulse width per oscillator, ring modulation and hard sync. Sampled voices show the waveform, loop controls and trim tool here. |
+| **Filter & Mod** | Choose the voice filter, adjust base cutoff and resonance, and shape the filter envelope and LFO. |
+
 ![CloverTracker per-voice effects](clover-effects.png)
 
-- **Gate** sets the fraction of each sequenced row before release starts. At 120 BPM a row lasts 125 ms, so 50% holds for about 62.5 ms. Release determines the tail. Holding a piano key overrides this timing.
-- **Cutoff** sets the filter frequency. Choose low-pass, band-pass or high-pass in **Mod**. Zero effective cutoff bypasses filtering. **Resonance** emphasizes frequencies around the cutoff. Try sweeping cutoff with resonance near 180.
-- **Drive** raises gain before clipping. Enable **Soft saturation** in Source for a rounded response. At 1× it adds no gain. At 2× loud peaks flatten and the sound becomes rougher.
+- **Gate** sets the fraction of the final row before release starts. At 120 BPM a row lasts 125 ms, so 50% holds for about 62.5 ms. Release determines the tail. Holding a piano key overrides this timing.
+- **Base cutoff** sets the starting value for the filter. The filter envelope and an LFO targeting cutoff can raise or lower it. An effective cutoff of zero bypasses filtering. **Resonance** emphasizes frequencies around the cutoff. Try sweeping cutoff with resonance near 180.
+- **Drive** raises gain before clipping. Enable **Soft saturation** in Effects for a rounded response. At 1× it adds no gain. At 2× loud peaks flatten and the sound becomes rougher.
 - **Bit depth** discards precision from the internal 12-bit signal. **Hold** repeats each value for the indicated number of samples.
 - **Voice FX** chooses one effect per channel. Delay has time and feedback. Reverb has size, decay and damping. Chorus has rate and depth. Phaser adds feedback to rate and depth. Wet mix blends the effect with the original. Delay, reverb and chorus default to 8 KiB of ARAM each. Delay and chorus offer 4, 8, 16 or 32 KiB buffers. Phaser uses no ARAM.
 
@@ -139,6 +156,7 @@ Choose **Disk → Mount FuryDisk…**, select `build/CloverTracker.f32` and pres
 | Click a cell or use arrows | Select the row and channel. Channel numbers follow the order of the Mac voices. |
 | Hold a piano key or use **Z S X D C V G B H N J M** | Audition the selected voice. **− / =** change octave. The middle S in a note like CS4 means sharp. |
 | **Tab** or click the mode label | Switch between Audition and Write. Write enters the note and advances. **Delete** explicitly enters a rest in either mode. |
+| **L** | Insert a tie to hold the preceding note for another row and advance. **T** remains the increase key here. |
 | **W / E** then **R / T** | Select a synth field and decrease or increase it. You can also click the field's minus or right arrow. Try holding **N** while pressing **T** twice on OSC A. Mute 1 skips the channel during playback. |
 | **F** | Cycle through Sound, FX, Osc and Mod. The synth flags add 1 for ring, 2 for sync and 4 for soft saturation. See [numeric controls](Clover.md#register-additions). Use W/E to select Effect and R/T to choose the slot. Drop Bits and Hold Add control the crusher. Loop PCM repeats a loaded sample. |
 | **1–8**, **O / P** | Select an existing pattern or decrease and increase tempo. |

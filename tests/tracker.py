@@ -45,9 +45,55 @@ class Tracker(unittest.TestCase):
         self.song['voices'][0]['mute'] = True
         self.assertEqual(compile_song(self.song)[0],struct.pack('<IBBH',44100,0,0,0))
 
+    def test_ties(self):
+        song = self.song
+        song['bpm'] = 120
+        song['voices'][0]['gate'] = 50
+        rows = [[0]*4 for _ in range(32)]
+        song['patterns'] = [rows[:16], rows[16:]]
+        rows[0][0] = rows[10][0] = 1  # No preceding note.
+        rows[14][0] = rows[17][0] = 69
+        rows[15][0] = rows[16][0] = 1
+        rows[31][0] = 1
+        seq, _, frames = compile_song(song)
+        self.assertEqual(frames, 88200)
+        # One attack at row 14, release halfway through row 16, then reattack.
+        self.assertEqual(list(struct.iter_unpack('<IBBH',seq)), [
+            (38588,1,0,7040), (6890,2,0,0), (1378,1,0,7040),
+            (1378,2,0,0), (39966,0,0,0)])
+        self.assertEqual(decode_editor(encode_editor(song)), song)
+        song['voices'][0]['gate'] = 100
+        for r in range(18,32):
+            rows[r][0] = 1
+        events = list(struct.iter_unpack('<IBBH',compile_song(song)[0]))
+        self.assertEqual(events[-3:], [(0,1,0,7040),(41344,2,0,0),(0,0,0,0)])
+        song['voices'][0]['mute'] = True
+        self.assertEqual(compile_song(song)[0],struct.pack('<IBBH',frames,0,0,0))
+
+    def test_tied_sample(self):
+        # Two tied rows must sound exactly like one at half tempo, including
+        # the attack, loop position, filter history and release.
+        song = json.loads((ROOT/'studio/Firefly.clover').read_text())
+        song['voices'][0]['gate'] = 100
+        song['patterns'] = [[[60,0,0,0]] + [[0]*4 for _ in range(15)]]
+        captures = []
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            for bpm, continuation in [(120,1), (60,0)]:
+                song['bpm'] = bpm
+                song['patterns'][0][1][0] = continuation
+                (root/'hold.clover').write_text(json.dumps(song))
+                cli('clovertracker.py',root/'hold.clover','wav','--emulator',EMULATOR,
+                    '--rom','furyos.bin','-o',root/'hold.wav')
+                with wave.open(str(root/'hold.wav')) as wav:
+                    captures.append(wav.readframes(8000))
+        self.assertGreater(len(set(captures[0][12000:20000])),10)
+        self.assertEqual(captures[0],captures[1])
+
     def test_invalid_projects(self):
         for field, value in [('version',2),('bpm',49),('bpm',True),('voices',[]),
-                             ('patterns',[[[0,0,0,128]]*16]),('patterns',[]),
+                             ('patterns',[[[0,0,0,128]]*16]),('patterns',[[[0,0,0,2]]*16]),
+                             ('patterns',[[[0,0,0,True]]*16]),('patterns',[]),
                              ('patterns',self.song['patterns']*3)]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 compile_song({**self.song,field:value})

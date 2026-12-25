@@ -57,6 +57,21 @@ int main() {
     CHECK(value(0)==2 && m.mem[song+12]==62 && value(12)=='X');
     m.key('X',false);
     m.run(700000);
+    press('L');
+    press('L');
+    CHECK(value(0)==4 && m.mem[song+16]==1 && m.mem[song+20]==1);
+    press(8);
+    m.mouse(90-m.reg(MX),270-m.reg(MY),1); // last row, channel one
+    m.run(600000);
+    m.mouse(0,0,0);
+    m.run(600000);
+    CHECK(value(0)==15);
+    press('N');
+    press('2');
+    CHECK(value(4)==1 && value(0)==0 && m.mem[song+68]==69);
+    press('L');
+    CHECK(m.mem[song+68]==69 && m.mem[song+72]==1);
+    press('1');
     press(335);
     press('T');
     CHECK(value(2)==1 && m.reg(V1_WAVES)==0x22);
@@ -80,7 +95,16 @@ int main() {
     boot.key(13,false);
     boot.run(3000000);
     CHECK(boot.reg(V0_FREQ_A)==4699);
-    boot.run(50000000);
+    boot.run(3000000); // 7.4M ticks, first tie. A retrigger would still be decaying.
+    CHECK(boot.reg(V0_FREQ_A)==4699 && boot.voices[0].stage==3);
+    boot.run(3700000); // 11.1M, final tie before its 69% gate
+    CHECK(boot.voices[0].stage==3);
+    boot.run(800000);
+    CHECK(boot.voices[0].stage==4);
+    boot.run(38600000); // 50.5M, first row of the next pattern
+    CHECK(boot.reg(V0_FREQ_A)==7040 && boot.voices[0].stage==3);
+    boot.run(1600000);
+    CHECK(boot.voices[0].stage==4);
     CHECK(read(&boot.mem[state+4])==1 && !boot.cpu[0].fault);
     boot.key('K',true);
     boot.run(2000000);
