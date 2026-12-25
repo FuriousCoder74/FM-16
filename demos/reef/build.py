@@ -7,11 +7,24 @@ import os
 import re
 import subprocess
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
 probe = "--probe" in sys.argv
+if not probe and "--code" not in sys.argv:
+    dependencies = (("PIL", "Pillow"), ("numpy", "NumPy"))
+    missing = [name for module, name in dependencies if find_spec(module) is None]
+    if missing:
+        python = "python" if os.name == "nt" else "python3"
+        venv = "build/reef-env/Scripts/python.exe" if os.name == "nt" else "build/reef-env/bin/python"
+        sys.exit(
+            f"Reef needs {' and '.join(missing)} for asset generation. From the repository root run\n"
+            f"  {python} -m venv build/reef-env\n"
+            f"  {venv} -m pip install -r demos/reef/requirements.txt\n"
+            f"  {venv} demos/reef/build.py"
+        )
 out = root / ("build/reef/probe" if probe else "build/reef")
 out.mkdir(exist_ok=True, parents=True)
 sys.path.insert(0, str(root / "sdk"))
