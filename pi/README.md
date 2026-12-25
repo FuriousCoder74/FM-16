@@ -97,7 +97,7 @@ python3 pi/build.py
 
 The script builds the host tools, ROM and disks with the release preset, fetches the pinned Raspberry Pi firmware and kernel modules (about 70 MB, cached in `build-pi/cache`), cross-compiles `fm16os` and writes `build-pi/FM-16-OS-RaspberryPi.img`, a `.zip` copy and a SHA-256 file.
 
-The image includes the 14 desktop release disks (including Apex Circuit), Firefly and Undertow (FuryStudio songs as CloverTracker disks), Benchmark and Reef. Build Reef first with LLVM Clang 21.1.8 as described in [Reef's README](../demos/reef/README.md#build), or run `CLANG=/path/to/clang python3 pi/build.py --reef`. Without `build/Reef.f32` the image omits Reef and says so.
+The image includes the 15 desktop release disks (including Apex Circuit and Sunstone), Firefly and Undertow (FuryStudio songs as CloverTracker disks), Benchmark and Reef. Build Reef first with LLVM Clang 21.1.8 as described in [Reef's README](../demos/reef/README.md#build), or run `CLANG=/path/to/clang python3 pi/build.py --reef`. Without `build/Reef.f32` the image omits Reef and says so.
 
 ## Tests
 

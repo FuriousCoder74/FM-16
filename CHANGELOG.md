@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Sunstone](demos/sunstone/README.md), an original top-down action adventure in FuryASM: an overworld of 48 screens, four temples and a final spire, a sword, bombs, a bow, a lantern and a silver sword, five bosses, a shop and secret caves, with saves to `SAVE.DAT`.
 - Dual-core Gemini-16 emulator, Prism graphics, Clover audio and FuryLink peripherals.
 - FuryOS ROM, native disk utilities, assembly and compiler tools, and a headless debugger.
 - FM-16 and FuryStudio for macOS, including PrismPaint, CloverTracker and sampling tools.

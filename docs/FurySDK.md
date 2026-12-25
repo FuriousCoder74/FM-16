@@ -46,6 +46,7 @@ Mount the image using **Disk → Mount FuryDisk…** in the Mac app and restart.
 | `build/PrismPaint.f32` | [Paint](studio/11-PrismPaint.md) and [native Studio programs](studio/12-Native.md). Use a writable copy. |
 | `build/Tidepool.f32` | Move the skiff with **A/D**, **←/→** or keypad **4/6**. The music plays once. The water and skiff continue moving. [Listen to the six-second guest capture](audio/tidepool.wav), including the startup chime. |
 | `build/Apex.f32` | [Apex Circuit](../demos/apex/README.md), a pseudo-3D racer. Steer with the arrows, Up accelerates, Space shifts gear. Qualify, then race three laps. The road is tilemap 0 with one inverse matrix per line. |
+| `build/Sunstone.f32` | [Sunstone](../demos/sunstone/README.md), a top-down action adventure. Explore an overworld of 48 screens, clear five dungeons and recover the four shards of the Sunstone. Arrows move, Space swings the sword, X uses the chosen item, Enter opens the inventory. Use a writable copy to save. |
 
 ![Tidepool rendered by the emulated Prism display](tidepool.png)
 
