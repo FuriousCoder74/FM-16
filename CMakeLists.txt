@@ -138,6 +138,16 @@ add_custom_command(OUTPUT Apex.f32
  sdk/outputs.py spec/contract.py VERBATIM)
 add_custom_target(apex ALL DEPENDS Apex.f32)
 add_test(NAME apex COMMAND Python3::Interpreter ${apex_dir}/checks.py ${CMAKE_CURRENT_BINARY_DIR})
+set(sunstone_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/sunstone)
+set(sunstone_sources main.asm vars.inc area.inc hero.inc ents.inc ai.inc hud.inc sound.inc save.inc
+ text.inc art.py world.py music.py assets.py build.py)
+list(TRANSFORM sunstone_sources PREPEND ${sunstone_dir}/)
+add_custom_command(OUTPUT Sunstone.f32
+ COMMAND Python3::Interpreter ${sunstone_dir}/build.py --out sunstone --disk Sunstone.f32
+ DEPENDS ${sunstone_sources} sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/furypack.py sdk/furydisk.py
+ sdk/outputs.py spec/contract.py VERBATIM)
+add_custom_target(sunstone ALL DEPENDS Sunstone.f32)
+add_test(NAME sunstone COMMAND Python3::Interpreter ${sunstone_dir}/checks.py ${CMAKE_CURRENT_BINARY_DIR})
 set(paint_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/prismpaint)
 add_custom_command(OUTPUT frames.art scene.map mix.lut paint.pal
  COMMAND Python3::Interpreter ${paint_dir}/assets.py . demos/tidepool/sea.pal

@@ -13,7 +13,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 DISKS = ("Orbit", "Diagnostics", "Tidepool", "Splashdown", "Prism", "PrismPaint",
          "CloverTracker", "CloverSampler", "FuryTerminal", "FuryEdit", "FuryScan",
-         "FuryCamera", "FuryNet", "Apex")
+         "FuryCamera", "FuryNet", "Apex", "Sunstone")
 NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 
 

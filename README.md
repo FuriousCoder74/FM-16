@@ -10,6 +10,8 @@ FM-16 is a fantasy computer with two Gemini-16 processors, a graphics chip calle
 
 Race in [Apex Circuit](demos/apex/README.md), a pseudo-3D racer drawn by Prism's per-line matrices: `build/Apex.f32`.
 
+Adventure in [Sunstone](demos/sunstone/README.md), a top-down quest through an overworld and five dungeons to mend a broken sun: `build/Sunstone.f32`.
+
 ## FuryOS 2.0 storage
 
 Open **Hardware → FuryLink 1** and install **FuryDrive F32**. In a second free slot install **FuryDrive HD-256**. Insert a 32 MiB `.f32` and a 256 MiB `.f256` through the respective slot menus. On Mac, **New FuryDrive Image…** creates a formatted working disk. Type `VOLUMES` at READY. The internal drive remains the cold-boot device.
