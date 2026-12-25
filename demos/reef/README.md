@@ -43,17 +43,24 @@ The helper installs pinned Pillow and NumPy in `build\reef-env`, downloads the o
 
 ### macOS
 
-Use the repository release preset to build the emulator and ROM with Xcode. Both CI workflows use LLVM Clang 21.1.8 for Reef's MSP430 IR. Set `CLANG` to that compiler's absolute path before building Reef if your default Clang differs. Apple Clang 17 produces a different guest executable that fails the timed harbor save replay. The game uses the existing FuryCC backend, FuryASM, executable segment packer, FuryDisk and FuryAudio converter.
+For a local disk, use Python 3.9 or later and Clang with MSP430 LLVM IR support. The requirements file selects compatible Pillow and NumPy wheels for Python 3.9–3.11. From the repository root, run
+
+```sh
+python3 -m venv build/reef-env
+build/reef-env/bin/python -m pip install -r demos/reef/requirements.txt
+build/reef-env/bin/python demos/reef/build.py
+```
+
+For subsequent rebuilds, run just `build/reef-env/bin/python demos/reef/build.py`. It rebuilds all art, audio, native executable, manifests, checksum and disk. Use `--code` only when reusing existing generated packs. `--probe` builds a separate C/assembly test disk under `build/reef/probe`. Its successful writable run returns R7 = 600D. The project-local compiler adapter handles optimized scalar operations, switch edges, near address constants and redundant frame traffic. It assumes this single translation unit and the current FuryCC register conventions.
+
+To match release CI, use Python 3.14 and set `CLANG` to the absolute path of LLVM Clang 21.1.8 before building Reef. Apple Clang 17 produces a different guest executable that fails the timed harbor save replay.
+
+For gameplay checks, build the emulator and ROM with Xcode using the release preset.
 
 ```sh
 cmake --preset release
 cmake --build --preset release --parallel 4
-python3 -m venv build/reef-env
-build/reef-env/bin/pip install -r demos/reef/requirements.txt
-build/reef-env/bin/python demos/reef/build.py
 ```
-
-The last command rebuilds all art, audio, native executable, manifests, checksum and disk. Use `--code` only when reusing existing generated packs. `--probe` builds a separate C/assembly test disk under `build/reef/probe`. Its successful writable run returns R7 = 600D. The project-local compiler adapter handles optimized scalar operations, switch edges, near address constants and redundant frame traffic. It assumes this single translation unit and the current FuryCC register conventions.
 
 ### Editing
 

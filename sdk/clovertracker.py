@@ -16,6 +16,7 @@ from furyaudio import RATE, ARAM
 from outputs import write_output
 from validation import require, unique
 
+TIE = 1  # Continue the preceding note on this channel for another row.
 RANGES = dict(a=4, b=4, mix=255, pan=255, attack=4410, decay=11025, sustain=2047,
               release=11025, filter=255, drive=64, gate=100)
 
@@ -93,17 +94,26 @@ def compile_song(song):
             require(type(v['fx_words']) is int and 0<=v['fx_words']<=65535, 'Invalid effect size')
     require(type(patterns) is list and 1 <= len(patterns) <= 8, 'Expected 1–8 patterns')
     step = Fraction(RATE * 15, bpm)
-    events = []
-    for p, pattern in enumerate(patterns):
+    rows = []
+    for pattern in patterns:
         require(type(pattern) is list and len(pattern) == 16, 'Expected 16 rows per pattern')
-        for r, row in enumerate(pattern):
+        for row in pattern:
             require(type(row) is list and len(row) == 4, 'Expected four notes per row')
-            start = step * (p * 16 + r)
-            for k, key in enumerate(row):
-                require(type(key) is int and (key == 0 or 24 <= key <= 95), 'Expected a rest or C1–B6')
-                if key and not voices[k]['mute']:
-                    events.append((round(start), 1, k, pcm_rate(key) if voices[k].get('pcm') else pitch(key)))
-                    events.append((round(start + step * voices[k]['gate']/100), 2, k, 0))
+            for key in row:
+                require(type(key) is int and (key in (0, TIE) or 24 <= key <= 95),
+                        'Expected a rest, tie or C1–B6')
+            rows.append(row)
+    events = []
+    for r, row in enumerate(rows):
+        for k, key in enumerate(row):
+            if key in (0, TIE) or voices[k]['mute']:
+                continue
+            # Look across pattern boundaries, but never wrap to the first row.
+            last = r
+            while last + 1 < len(rows) and rows[last + 1][k] == TIE:
+                last += 1
+            events.append((round(step * r), 1, k, pcm_rate(key) if voices[k].get('pcm') else pitch(key)))
+            events.append((round(step * last + step * voices[k]['gate']/100), 2, k, 0))
     score = Score()
     # Stable time sort keeps a 100% gate's release before the following note-on.
     for event in sorted(events, key=lambda event:event[0]):

@@ -6,7 +6,7 @@ import sys
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(root / 'sdk'))
-from clovertracker import editor_file, FIELDS, RANGES, EXTRA, pcm_rate
+from clovertracker import editor_file, FIELDS, RANGES, EXTRA, TIE, pcm_rate
 from cloverseq import pitch
 from cloverpatch import LIMITS
 from furyaudio import RATE
@@ -31,7 +31,9 @@ Path('rates.bin').write_bytes(words(pcm_rate(n) for n in range(96)))
 Path('pitches.bin').write_bytes(words(pitch(n) for n in range(96)))
 Path('steps.bin').write_bytes(words(round(RATE*15/bpm) for bpm in range(50,241)))
 names = 'C- CS D- DS E- F- FS G- GS A- AS B-'.split()
-Path('notes.bin').write_bytes(b'...\0'*24 + b''.join(
+cells = [b'...\0'] * 24
+cells[TIE] = b'TIE\0'
+Path('notes.bin').write_bytes(b''.join(cells) + b''.join(
     f'{names[n%12]}{n//12-1}\0'.encode() for n in range(24,96)))
 Path('numbers.bin').write_bytes(b''.join(f'{n:4}\0'.encode() for n in range(2048)))
 
@@ -117,7 +119,7 @@ for layer in (False,True):
         for line in range(1 if dark else 2):
             offset = x+line*476
             keymap[offset:offset+w] = bytes([k+1])*w
-text(15,371,'SPACE PATTERN   RETURN SONG   1-8 SELECT   O/P BPM   K SAVE   DEL REST',6)
+text(15,371,'SPACE PATTERN  RETURN SONG  1-8 SELECT  O/P BPM  K SAVE  L TIE  DEL REST',6)
 text(15,386,'ARROWS MOVE     -/= OCTAVE    TAB AUDITION/WRITE     ESC STOP   F PAGES',6)
 assert len(pixels) == 256000
 Path('panel.img').write_bytes(pixels)

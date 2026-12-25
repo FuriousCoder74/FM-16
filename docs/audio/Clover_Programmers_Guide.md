@@ -818,7 +818,7 @@ portion. The editor disk boots CloverTracker under FuryOS. Press Return
 to play the song. Press F to cycle through Sound, FX, Osc and Mod.
 Select a field with W/E and adjust it with R/T. In FuryStudio on the
 Mac, choose **File $\rightarrow$ Open Firefly Demo**. Use the Source page to set
-loop markers or trim PCM. Use Mod to inspect the filter and LFO.
+loop markers or trim PCM. Use **Filter & Mod** to inspect the filter and LFO.
 
 ### Moving a patch into a guest
 

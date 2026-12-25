@@ -13,6 +13,7 @@ constexpr Color bg = 0x101116, panel = 0x191b23, inset = 0x11131a, line = 0x3033
                 ink = 0xf2f4fa, subtle = 0xa5abbd, dim = 0x727a91, mint = 0x64ebbd,
                 accent[] = {mint, 0xb19aff, 0xffbc73, 0xff859e};
 constexpr float W = 1160, H = 766;
+constexpr int Tie = 1; // Shared .clover and SONG.DAT cell value.
 NSColor *color(Color c, CGFloat a=1) {
     return [NSColor colorWithSRGBRed:(c>>16)/255. green:((c>>8)&255)/255. blue:(c&255)/255. alpha:a];
 }
@@ -280,7 +281,8 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     }];
 }
 - (void)press:(int)n source:(int)source {
-    [self stop];
+    // Audition replaces only the live note. Writing stops playback via beginEdit.
+    [self cutPreview];
     if (writeMode) [self put:n];
     heldNote = n;
     heldSource = source;
@@ -528,7 +530,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
 }
 - (void)tick:(NSTimer *)timer {
     if (!playing) return;
-    if (!player.isPlaying) { [self stop]; return; }
+    if (!player.isPlaying) { [self stopTransport]; return; }
     int count = patternOnly ? 16 : (int)self.patterns.count*16;
     int step = std::min((int)(player.currentTime*count/player.duration),count-1);
     if (patternOnly) step += pattern*16;
@@ -612,6 +614,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
         case '-': octave=std::max(1,octave-1); break;
         case '=': case '+': octave=std::min(6,octave+1); break;
         case 127: case NSDeleteFunctionKey: [self put:0]; break;
+        case 't': case 'l': if (!e.isARepeat) [self put:Tie]; break;
         default: {
             NSRange r = [@"zsxdcvgbhnjm" rangeOfString:key];
             if (r.location==NSNotFound) { [super keyDown:e]; return; }
@@ -624,7 +627,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     int bytes = 8;
     for (NSArray *page in self.patterns)
         for (NSArray *step in page) for (int k=0;k<4;k++)
-            if ([step[k] intValue] && ![song[@"voices"][k][@"mute"] boolValue]) bytes+=16;
+            if ([step[k] intValue]>Tie && ![song[@"voices"][k][@"mute"] boolValue]) bytes+=16;
     for (NSDictionary *v in song[@"voices"]) bytes+=(int)sampleData(v).length+allocationFor(v);
     return bytes;
 }
@@ -751,7 +754,11 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
             Color c=accent[k];
             if (selected) box(cell,c,5);
             else if (n && !muted) box(rect(x+9,y+4,142,18),c,4,0.08);
-            if (n) {
+            if (n==Tie) {
+                Color fg=selected?bg:muted?dim:c;
+                box(rect(x+19,y+12,21,2),fg,1,0.65);
+                text(@"TIE",cell,12,fg,1,true,NSFontWeightSemibold);
+            } else if (n) {
                 box(rect(x+19,y+8,3+(n-24)*0.27,10),selected?bg:muted?dim:c,2,0.65);
                 text(noteName(n),cell,14,selected?bg:muted?dim:c,1,true,NSFontWeightSemibold);
             } else text(@"·  ·  ·",cell,12,selected?bg:0x52596d,1,true);
@@ -789,11 +796,15 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
             hits.push_back({r,nil,false,n});
         }
     }
-    NSRect r = rect(620,651,87,62);
-    box(r,line,6);
-    icon(@"delete.left",rect(620,658,87,22),ink,16);
-    text(@"Rest",rect(620,682,87,24),12,subtle,1);
-    [self hit:r action:^{ [self put:0]; }];
+    NSRect tie = rect(620,651,87,29), rest = rect(620,684,87,29);
+    box(tie,line,6);
+    text(@"T",rect(625,651,27,29),13,accent[voice],1,true,NSFontWeightBold);
+    text(@"Tie",rect(657,651,45,29),13,ink);
+    [self hit:tie action:^{ [self put:Tie]; }];
+    box(rest,line,6);
+    icon(@"delete.left",rect(625,684,27,29),subtle,14);
+    text(@"Rest",rect(657,684,45,29),13,ink);
+    [self hit:rest action:^{ [self put:0]; }];
 }
 - (void)slider:(NSString *)label key:(NSString *)key y:(int)y min:(int)lo max:(int)hi {
     NSMutableDictionary *inst = self.instrument;
@@ -823,7 +834,6 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     if ([key isEqual:@"hold"]) value=fmt(@"%d smp",v+1);
     if ([key isEqual:@"crush"]) value=fmt(@"%d bits",12-v);
     if ([key isEqual:@"gate"]) value=fmt(@"%d%%",v);
-    if ([key isEqual:@"filter"] && !v) value=@"Off";
     if ([key isEqual:@"pan"]) value=v==128?@"C":fmt(v<128?@"L %d":@"R %d",abs(v-128));
     text(value,rect(1046,y,68,26),12,ink,2,true);
     hits.push_back({rect(850,y,186,26),^(CGFloat fraction){
@@ -834,10 +844,11 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
         self.instrument[key] = @((int)round(lo+(hi-lo)*fraction));
     },true});
 }
+- (NSArray *)waveNames { return @[@"Sine",@"Triangle",@"Saw",@"Pulse",@"Noise"]; }
 - (void)wave:(NSString *)key label:(NSString *)label x:(int)x {
     NSMutableDictionary *inst=self.instrument;
     int shape=[inst[key] intValue];
-    NSArray *names=@[@"Sine",@"Triangle",@"Saw",@"Pulse",@"Noise"];
+    NSArray *names=self.waveNames;
     NSRect r=rect(x,232,168,87);
     Color c=accent[voice];
     box(r,inset,8);
@@ -933,7 +944,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
 - (void)modulation {
     [self choice:@"Filter" key:@"filter_mode" names:@[@"Classic",@"Low-pass  12 dB",@"Band-pass  12 dB",
         @"High-pass  12 dB",@"Classic  24 dB",@"Low-pass  24 dB",@"Band-pass  24 dB",@"High-pass  24 dB"] y:236];
-    [self slider:@"Cutoff" key:@"filter" y:274 min:0 max:255];
+    [self slider:@"Base cutoff" key:@"filter" y:274 min:0 max:255];
     [self slider:@"Resonance" key:@"resonance" y:304 min:0 max:255];
     text(@"FILTER ENVELOPE",rect(766,340,340,20),11,subtle,0,false,NSFontWeightBold);
     [self slider:@"Attack" key:@"f_attack" y:365 min:0 max:4410];
@@ -973,20 +984,21 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
         text(@"Loop plays the attack once, then repeats the region.",rect(766,565,348,25),12,subtle);
         text(@"Trim removes audio outside the markers. ⌘Z undoes it.",rect(766,591,348,25),12,subtle);
     } else {
-        [self wave:@"a" label:@"OSC A" x:766];
-        [self wave:@"b" label:@"OSC B" x:946];
-        [self slider:@"Tune A" key:@"tune_a" y:333 min:2048 max:8192];
-        [self slider:@"Tune B" key:@"tune_b" y:367 min:2048 max:8192];
-        [self slider:@"Gain A" key:@"gain_a" y:401 min:0 max:255];
-        [self slider:@"Gain B" key:@"gain_b" y:435 min:0 max:255];
-        [self slider:@"Width A" key:@"pw_a" y:469 min:1 max:255];
-        [self slider:@"Width B" key:@"pw_b" y:503 min:1 max:255];
-        [self toggle:@"Ring mod" bit:1 rect:rect(766,546,169,30)];
-        [self toggle:@"Hard sync" bit:2 rect:rect(945,546,169,30)];
-        text(@"Width changes pulse waves. Sync resets B on A’s cycle.",rect(766,589,348,24),12,subtle);
-        text(@"Hold a note and drag Tune B to hear the beat.",rect(766,615,348,24),12,subtle);
+        for (int i=0;i<2;i++) {
+            int y=236+i*157;
+            int shape=[self.instrument[i?@"b":@"a"] intValue];
+            text(i?@"OSCILLATOR B":@"OSCILLATOR A",rect(766,y,170,22),11,subtle,0,false,NSFontWeightBold);
+            text(self.waveNames[shape],rect(946,y,168,22),13,accent[voice],2);
+            [self slider:@"Tune" key:i?@"tune_b":@"tune_a" y:y+30 min:2048 max:8192];
+            [self slider:@"Gain" key:i?@"gain_b":@"gain_a" y:y+64 min:0 max:255];
+            [self slider:@"Width" key:i?@"pw_b":@"pw_a" y:y+98 min:1 max:255];
+            box(rect(766,y+140,348,1),line);
+        }
+        [self toggle:@"Ring mod" bit:1 rect:rect(766,558,169,30)];
+        [self toggle:@"Hard sync" bit:2 rect:rect(945,558,169,30)];
+        text(@"Choose waveforms and set the mix in Sound.",rect(766,604,348,24),12,subtle);
+        text(@"Width affects pulse waves. Sync resets B on A’s cycle.",rect(766,630,348,24),12,subtle);
     }
-    [self toggle:@"Soft saturation" bit:4 rect:rect(766,664,348,32)];
 }
 - (void)saveInstrument:(id)sender {
     NSSavePanel *p=[NSSavePanel savePanel];
@@ -1047,7 +1059,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     self.instrument[@"pcm"]=[pcm base64EncodedStringWithOptions:0];
     self.instrument[@"loop"]=@NO;
     if (self.instrument[@"loopStart"]) self.instrument[@"loopStart"]=self.instrument[@"loopEnd"]=@0;
-    pageIndex=0;
+    pageIndex=2;
     notice=@"Sample loaded · Z plays C4 at octave 4";
     [self refresh];
 }
@@ -1082,12 +1094,11 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
 }
 - (void)effects {
     Color c=accent[voice];
-    text(@"FILTER & DISTORTION",rect(766,236,320,22),11,subtle,0,false,NSFontWeightBold);
-    [self slider:@"Cutoff" key:@"filter" y:265 min:0 max:255];
-    [self slider:@"Resonance" key:@"resonance" y:297 min:0 max:255];
-    [self slider:@"Drive" key:@"drive" y:329 min:0 max:64];
-    text([self.instrument[@"filter"] intValue]?([self.instrument[@"synth"] intValue]&4 ? @"Drive boosts the signal into soft saturation." : @"Drive boosts the signal into hard clipping."):@"Raise cutoff to enable the resonant low-pass filter.",
-         rect(766,358,350,20),12,subtle);
+    text(@"DISTORTION",rect(766,236,170,22),11,subtle,0,false,NSFontWeightBold);
+    [self slider:@"Drive" key:@"drive" y:265 min:0 max:64];
+    [self toggle:@"Soft saturation" bit:4 rect:rect(766,302,348,30)];
+    box(rect(766,350,348,1),line);
+    text(@"BITCRUSHER",rect(766,360,320,22),11,subtle,0,false,NSFontWeightBold);
     [self slider:@"Bit depth" key:@"crush" y:388 min:0 max:11];
     [self slider:@"Hold" key:@"hold" y:420 min:0 max:255];
     box(rect(766,458,348,1),line);
@@ -1178,19 +1189,27 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     box(load,line,6);
     text(@"Load sample…",load,12,ink,1);
     [self hit:load action:^{ [self importSample:nil]; }];
+    NSArray *tabs=@[@"Sound",@"Effects",@"Source",@"Filter & Mod"];
     for (int i=0;i<4;i++) {
-        NSRect r=rect(766+i*88,193,84,28);
+        NSRect r=rect(766+i*82,193,i==3?102:78,28);
         bool active=i==pageIndex;
         box(r,active?c:line,6,active?0.17:1);
-        text((@[@"Sound",@"Effects",@"Source",@"Mod"])[i],r,13,active?c:ink,1,false,NSFontWeightMedium);
+        text(tabs[i],r,13,active?c:ink,1,false,NSFontWeightMedium);
         [self hit:r action:^{ self->pageIndex=i; }];
     }
     if (pageIndex==1) { [self effects]; return; }
     if (pageIndex==2) { [self sourcePage]; return; }
     if (pageIndex==3) { [self modulation]; return; }
     NSData *pcm=sampleData(self.instrument);
-    if (pcm.length) [self sampleView:pcm];
-    else {
+    if (pcm.length) {
+        NSRect source=rect(766,232,348,87);
+        box(source,inset,8);
+        text(@"SAMPLE",rect(780,243,110,22),11,subtle,0,false,NSFontWeightBold);
+        text([self.instrument[@"loop"] boolValue]?@"Looping":@"One shot",rect(780,266,160,32),17,c);
+        text(fmt(@"%d frames",(int)pcm.length),rect(940,243,160,22),12,subtle,2,true);
+        text(@"Edit in Source →",rect(940,266,160,32),13,ink,2);
+        [self hit:source action:^{ self->pageIndex=2; }];
+    } else {
         [self wave:@"a" label:@"OSC A" x:766];
         [self wave:@"b" label:@"OSC B" x:946];
         [self slider:@"Mix B" key:@"mix" y:329 min:0 max:255];
@@ -1218,7 +1237,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     [self slider:@"Release" key:@"release" y:603 min:0 max:11025];
     box(rect(766,639,348,1),line);
     [self slider:@"Gate" key:@"gate" y:648 min:5 max:100];
-    text(@"Gate sets how much of each step the note holds.",rect(766,679,350,23),12,subtle);
+    text(@"Gate sets how long a note holds on its final row.",rect(766,679,350,23),12,subtle);
 }
 - (void)drawRect:(NSRect)dirty {
     hits.clear();
@@ -1230,7 +1249,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     [self header]; [self grid]; [self piano]; [self inspector];
     box(rect(26,742,7,7),busy?accent[2]:mint,4);
     text(heldNote ? [@"Playing  " stringByAppendingString:noteName(heldNote)] : (busy ?: notice),rect(41,731,240,28),12,subtle);
-    text(@"Arrows   Move      ·      Tab   Audition / Write      ·      Delete   Rest      ·      Space   Play / Stop",
+    text(@"Arrows   Move    ·    Tab   Audition / Write    ·    T   Tie    ·    Delete   Rest    ·    Space   Play / Stop",
          rect(298,731,632,28),12,subtle,1);
     text(@"22,050 Hz    /    Stereo",rect(929,731,204,28),11,subtle,2,true);
     [NSGraphicsContext restoreGraphicsState];
@@ -1286,6 +1305,15 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     click(145,695);
     click(269,702);
     if (row!=3 || [song[@"patterns"][0][2][1] intValue]!=62) return 2;
+    [self keyDown:key(NSEventTypeKeyDown,@"t",17)];
+    click(665,665);
+    if (row!=5 || [song[@"patterns"][0][3][1] intValue]!=Tie ||
+        [song[@"patterns"][0][4][1] intValue]!=Tie) return 30;
+    int tiedBytes=[self aramBytes];
+    click(665,698);
+    if (row!=6 || [song[@"patterns"][0][5][1] intValue]!=0 ||
+        [self aramBytes] > tiedBytes) return 31;
+    for (int i=0;i<3;i++) [self undoEdit:nil];
     [self undoEdit:nil];
     if (![original isEqual:json(song)]) return 3;
     click(943,342);
@@ -1311,20 +1339,73 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     if (!wav) { NSLog(@"%@",failure); return 6; }
     title=@"Moonrise";
     click(54,697);
+    // Exercise both transports with a muted backing track and offline live audio.
+    for (bool single : {false,true}) {
+        patternOnly=single;
+        NSData *track=wav;
+        if (single) {
+            NSMutableDictionary *clip=[song mutableCopy];
+            clip[@"patterns"]=@[self.patterns[pattern]];
+            track=compileProject(json(clip),@"wav",0,&failure);
+            if (!track) return 38;
+        }
+        AVAudioPlayer *backing=[[AVAudioPlayer alloc] initWithData:track error:nullptr];
+        double seconds=single?2:8;
+        if (backing.duration<=seconds || backing.duration>=seconds+1) return 7;
+        backing.volume=0;
+        player=backing;
+        player.numberOfLoops=-1;
+        player.currentTime=0.5;
+        playing=true;
+        playStep=pattern*16+3;
+        int token=generation, step=playStep, cursor=row;
+        NSUInteger edits=undoStack.count;
+        // Headless builders may lack an audio device. Still check transport state.
+        BOOL running=[player play];
+        [self keyDown:key(NSEventTypeKeyDown,@"n",3)];
+        if (heldNote!=69 || !playing || player!=backing || playStep!=step) return 35;
+        [self keyUp:key(NSEventTypeKeyUp,@"n",3)];
+        click(269,702);
+        if (heldNote || !playing || player!=backing || generation!=token || playStep!=step ||
+            row!=cursor || undoStack.count!=edits || ![original isEqual:json(song)]) return 36;
+        if (running && (!player.isPlaying || player.currentTime<0.4)) return 37;
+        if (!running) NSLog(@"No audio device for backing track, checked offline state only");
+        click(145,695); // Write still stops the rendered track and records the note.
+        click(269,702);
+        if (playing || player || undoStack.count!=edits+1 || row!=(cursor+1)%16) return 39;
+        [self undoEdit:nil];
+        click(54,697);
+        [self stop];
+    }
+    patternOnly=false;
+    click(980,207); // Source
+    click(943,313);
+    if ([self.instrument[@"gain_a"] intValue]!=128) return 32;
+    [self undoEdit:nil];
     [self demoSample:nil];
-    if (sampleData(self.instrument).length!=4410) return 21;
+    if (sampleData(self.instrument).length!=4410 || pageIndex!=2) return 21;
+    click(804,207); // Sound links to the sample editor.
+    click(1050,280);
+    if (pageIndex!=2) return 33;
     click(811,342);
     [self press:60 source:4];
     if (synth.reg(fm::V0_RATE)!=4096 || synth.reg(fm::V0_GATE)!=28 || !synth.voices[0].position) return 22;
     [self cacheDisplayInRect:self.bounds toBitmapImageRep:rep];
     [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"Sampler.png" atomically:YES];
-    click(922,207);
-    click(972,310);
+    click(1060,207); // Filter & Mod
+    click(943,284);
+    click(972,315);
+    [self previewBuffer];
+    if (synth.reg(fm::V0_FILTER)!=(128 | (167<<8))) return 34;
+    click(886,207); // Effects
+    click(943,276);
+    click(972,315);
     NSMenuItem *fx=[NSMenuItem new];
     fx.tag=2;
     [self chooseEffect:fx];
     [self previewBuffer];
-    if (synth.reg(fm::V0_FX)!=2 || synth.reg(fm::V0_FILTER)>>8!=167 || !heldNote) return 23;
+    if (synth.reg(fm::V0_FX)!=2 || synth.reg(fm::V0_FILTER)!=(128 | (167<<8)) ||
+        synth.reg(fm::V0_DRIVE)!=32 || !(synth.controls[0][fm::X_SYNTH]&4) || !heldNote) return 23;
     [self cacheDisplayInRect:self.bounds toBitmapImageRep:rep];
     [[rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}] writeToFile:@"Effects.png" atomically:YES];
     [self stop];
@@ -1344,8 +1425,7 @@ NSString *chooseRecording(NSData *data, NSString **failure) {
     if (![self installInstrument:json(self.instrument)]) return 28;
     NSData *enhanced=compileProject(json(song),@"editor",0,&failure);
     if (!enhanced || ![mutableJSON(compileProject(enhanced,@"import",0,&failure)) isEqual:song]) return 24;
-    AVAudioPlayer *test=[[AVAudioPlayer alloc] initWithData:wav error:nullptr];
-    return test.duration>8 && test.duration<9 ? 0:7;
+    return 0;
 }
 @end
 
