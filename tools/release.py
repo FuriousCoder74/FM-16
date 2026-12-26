@@ -10,10 +10,9 @@ import sys
 import tempfile
 import zipfile
 
+import disks as shipped  # tools/disks.py: every disk the desktop release and the Pi image ship
+
 ROOT = Path(__file__).resolve().parents[1]
-DISKS = ("Orbit", "Diagnostics", "Tidepool", "Splashdown", "Prism", "PrismPaint",
-         "CloverTracker", "CloverSampler", "FuryTerminal", "FuryEdit", "FuryScan",
-         "FuryCamera", "FuryNet", "Apex", "Sunstone")
 NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 
 
@@ -39,7 +38,9 @@ def package(path, base, entries):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="e.g. 0.1.0-alpha.1")
-    parser.add_argument("--reef", action="store_true", help="also build Reef with the current Python")
+    parser.add_argument("--no-scripted", action="store_true",
+                        help="leave out the disks with their own build scripts (Reef, LOW VISIBILITY, "
+                             "Hostile System, FurySpeak), which need Clang with the MSP430 target")
     args = parser.parse_args()
     if sys.platform != "darwin" or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?", args.version):
         parser.error("Use macOS and a version such as 0.1.0-alpha.1")
@@ -68,11 +69,10 @@ def main():
         for app in ("FM-16", "FuryStudio"):
             name = f"{app}-{args.version}-macOS-{platform.machine()}.zip"
             package(out / name, build, [app + ".app", *NOTICES])
-        disks = [name + ".f32" for name in DISKS]
-        if args.reef:
-            run(sys.executable, "demos/reef/build.py", cwd=src)
-            run(sys.executable, "sdk/furydisk.py", "check", "build/Reef.f32", cwd=src)
-            disks.append("Reef.f32")
+        disks = [name + ".f32" for name in shipped.CMAKE]
+        if not args.no_scripted:
+            shipped.build(root=src, strict=True)
+            disks += [name + ".f32" for entry in shipped.SCRIPTED for name in entry.disks]
         package(out / f"FM-16-Demo-Disks-{args.version}.zip", build, [*disks, *NOTICES])
         (out / "REVISION").write_text(rev + "\n")
         sums = [f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n"

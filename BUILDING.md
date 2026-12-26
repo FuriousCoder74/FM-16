@@ -175,7 +175,11 @@ This is an early prototype. The following work remains before baseline acceptanc
 
 ## Local macOS release candidates
 
-From a committed checkout run `python3 tools/release.py 0.1.0-alpha.1`. To include Reef, use the [Reef Python environment](demos/reef/README.md#build) and run `build/reef-env/bin/python tools/release.py 0.1.0-alpha.1 --reef` instead.
+From a committed checkout run `python3 tools/release.py 0.1.0-alpha.1`. The disk pack holds every disk listed in [tools/disks.py](tools/disks.py), the same set the [Raspberry Pi image](pi/README.md) carries. Reef, LOW VISIBILITY, Hostile System and FurySpeak are built by their own scripts and need Clang with the MSP430 target (set `CLANG` to choose one; Apple Clang 21 and LLVM 21 work); `--no-scripted` leaves them out.
+
+### Shipping a new disk
+
+Add the disk's name to `CMAKE` in [tools/disks.py](tools/disks.py) if CMakeLists.txt builds it into `build/`, or add a `Scripted` entry if it has its own build script. Both the desktop release and the Pi image then include it. `python3 tools/disks.py` lists the shipped disks and flags any disk in `build/` that is not listed, `python3 tools/disks.py build` builds the scripted ones, and `python3 tools/disks.py check` fails unless every shipped disk is built and valid.
 
 The script packages HEAD, excluding local edits and personal disks. It builds and tests a temporary source tree and writes two Mac app ZIPs, a disk pack, documentation, the SDK with the full source tree, the revision and SHA-256 checksums under `build/releases/<version>/`. Each version needs an unused output directory. From there run `shasum -a 256 -c SHA256SUMS`.
 
