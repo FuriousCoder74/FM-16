@@ -1,8 +1,10 @@
 """Build FM-16 OS: a bootable microSD card image for Raspberry Pi 3, 4, 5 and Zero 2 W.
 
 Run from the repository root:  python3 pi/build.py
-Needs CMake, zig (aarch64 Linux cross compiler), mtools and git. Reef also needs the
-packages in demos/reef/requirements.txt and LLVM Clang 21.1.8 (set CLANG).
+Needs CMake, zig (aarch64 Linux cross compiler), mtools and git. The card carries every
+disk listed in tools/disks.py. The ones with their own build scripts (Reef, LOW VISIBILITY,
+Hostile System, FurySpeak) also need Clang with the MSP430 target (set CLANG to choose one)
+and Pillow and NumPy, which tools/disks.py installs in build/disk-env when missing.
 """
 import argparse
 import gzip
@@ -39,7 +41,7 @@ SECTOR = 512
 
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(PI / "tools"))
-from release import DISKS  # noqa: E402  The desktop release's disk set.
+import disks as shipped  # noqa: E402  tools/disks.py: the disks the desktop release ships too.
 import font  # noqa: E402
 import logo  # noqa: E402
 import modules  # noqa: E402
@@ -57,15 +59,12 @@ def need(tool, hint):
         sys.exit(f"{tool} not found. {hint}")
 
 
-def host_build(reef):
+def host_build(scripted):
     if not (HOST / "CMakeCache.txt").exists():
         run("cmake", "--preset", "release", cwd=ROOT)
     run("cmake", "--build", "--preset", "release", "--parallel", os.cpu_count() or 4, cwd=ROOT)
-    if reef:
-        if not os.environ.get("CLANG"):
-            sys.exit("Set CLANG to LLVM Clang 21.1.8 to build Reef (see demos/reef/README.md).")
-        run(sys.executable, "demos/reef/build.py", cwd=ROOT)
-        run(sys.executable, "sdk/furydisk.py", "check", "build/Reef.f32", cwd=ROOT)
+    if scripted:
+        shipped.build()
 
 
 def extra_disks():
@@ -268,7 +267,8 @@ def image(card, target):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--reef", action="store_true", help="rebuild Reef first (needs CLANG)")
+    parser.add_argument("--skip-scripted", action="store_true",
+                        help="reuse the existing Reef, LOW VISIBILITY, Hostile System and FurySpeak disks")
     parser.add_argument("--skip-host", action="store_true", help="reuse the existing build/ tree")
     parser.add_argument("--no-zip", action="store_true", help="skip the compressed copy")
     args = parser.parse_args()
@@ -276,16 +276,19 @@ def main():
     need("mformat", "Install mtools with: brew install mtools")
     need("git", "Install the Xcode command line tools.")
     if not args.skip_host:
-        host_build(args.reef)
-    disks = [HOST / f"{name}.f32" for name in DISKS] + extra_disks()
-    reef = HOST / "Reef.f32"
-    if reef.exists():
-        disks.append(reef)
-    else:
-        print("note: build/Reef.f32 not found; the image will not include Reef (use --reef)")
-    missing = [d.name for d in disks if not d.exists()]
-    if missing:
-        sys.exit(f"missing disks: {', '.join(missing)}")
+        host_build(not args.skip_scripted)
+    scripted = {name for entry in shipped.SCRIPTED for name in entry.disks}
+    disks = []
+    for path in shipped.paths(HOST):
+        if path.exists():
+            disks.append(path)
+        elif path.stem in scripted:
+            print(f"note: build/{path.name} could not be built; the image will not include it")
+        else:
+            sys.exit(f"missing disk: build/{path.name}")
+    for name in shipped.unlisted(HOST):
+        print(f"note: build/{name}.f32 is not in tools/disks.py, so the image leaves it out")
+    disks += extra_disks()
     fetch_firmware()
     fetch_bt_firmware()
     binary = compile_os()

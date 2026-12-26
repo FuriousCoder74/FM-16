@@ -28,7 +28,9 @@ Options:
 
 - `--skip-host` reuses the existing desktop build in `build/`. Use it when only files in `pi/` changed.
 - `--no-zip` skips the compressed copy.
-- `--reef` rebuilds Reef first. It needs LLVM Clang 21.1.8: `CLANG=/path/to/clang python3 pi/build.py --reef`. Without `build/Reef.f32` the image leaves Reef out and says so.
+- `--skip-scripted` reuses the existing Reef, LOW VISIBILITY, Hostile System and FurySpeak disks instead of rebuilding them.
+
+The build rebuilds those four disks through `tools/disks.py`. They need Clang with the MSP430 target (set `CLANG` to choose one; Apple Clang 21 and LLVM 21 work). If one fails to build, the image keeps the previous copy in `build/`, or leaves that disk out and says so.
 
 ## 2. Write the image to the card
 

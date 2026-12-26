@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `tools/disks.py` lists every disk that ships, and both the desktop release and the Raspberry Pi image take their disks from it. PRISM: Beyond the Horizon, LOW VISIBILITY, Hostile System and FurySpeak now ship in both, and their build scripts run automatically.
 - [Sunstone](demos/sunstone/README.md), an original top-down action adventure in FuryASM: an overworld of 48 screens, four temples and a final spire, a sword, bombs, a bow, a lantern and a silver sword, five bosses, a shop and secret caves, with saves to `SAVE.DAT`.
 - Dual-core Gemini-16 emulator, Prism graphics, Clover audio and FuryLink peripherals.
 - FuryOS ROM, native disk utilities, assembly and compiler tools, and a headless debugger.

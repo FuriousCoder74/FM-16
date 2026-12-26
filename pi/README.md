@@ -97,7 +97,7 @@ python3 pi/build.py
 
 The script builds the host tools, ROM and disks with the release preset, fetches the pinned Raspberry Pi firmware and kernel modules (about 70 MB, cached in `build-pi/cache`), cross-compiles `fm16os` and writes `build-pi/FM-16-OS-RaspberryPi.img`, a `.zip` copy and a SHA-256 file.
 
-The image includes the 15 desktop release disks (including Apex Circuit and Sunstone), Firefly and Undertow (FuryStudio songs as CloverTracker disks), Benchmark and Reef. Build Reef first with LLVM Clang 21.1.8 as described in [Reef's README](../demos/reef/README.md#build), or run `CLANG=/path/to/clang python3 pi/build.py --reef`. Without `build/Reef.f32` the image omits Reef and says so.
+The image includes every disk the desktop release ships, as listed in [tools/disks.py](../tools/disks.py): 20 disks, including Apex Circuit, Sunstone, PRISM, LOW VISIBILITY, Hostile System, FurySpeak and Reef. It also carries Firefly and Undertow (FuryStudio songs as CloverTracker disks) and Benchmark. Reef, LOW VISIBILITY, Hostile System and FurySpeak are rebuilt by their own scripts and need Clang with the MSP430 target (set `CLANG` to choose one). If one fails to build, the image keeps the previous copy or leaves it out and says so. To add a disk to both the desktop release and the card, list it in `tools/disks.py`.
 
 ## Tests
 
