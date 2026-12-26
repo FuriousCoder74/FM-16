@@ -38,6 +38,8 @@ ctest --preset release -R registry
 
 ## Before a pull request
 
+For a new or renamed game, demo or application disk, follow the [FuryDisk shipping checklist](AGENTS.md#shipping-a-furydisk). Register every playable output in [tools/disks.py](tools/disks.py) so it reaches both the desktop disk pack and the Raspberry Pi library.
+
 Follow the surrounding style and [.clang-format](.clang-format). Keep the change focused. Rebuild, run the full suite and check the patch.
 
 ```sh

@@ -12,9 +12,22 @@ def require(condition, detail):
         raise ValueError(detail)
 
 
+def bits(t):
+    if t=='ptr':
+        return 16
+    m = re.fullmatch(r'i([1-9][0-9]?)',t)
+    require(m and int(m[1])<=32, 'unsupported scalar '+t)
+    return int(m[1])
+
+
 def scalar(t):
-    require(t in ('i1','i8','i16','ptr','i32'), 'unsupported scalar '+t)
-    return 4 if t=='i32' else 2
+    """Frame and calling convention size. Even a single bit takes a word."""
+    return 2 if bits(t)<=16 else 4
+
+
+def storage(t):
+    """Bytes touched by an LLVM load or store, before ABI alignment padding."""
+    return (bits(t)+7)//8
 
 
 def fields(s):
@@ -77,23 +90,31 @@ class Module:
                 require('p:16:16' in line,'expected 16-bit near pointers and no inline asm')
         self.labels = {name:'fn'+str(i) for i,name in enumerate(self.functions)}
 
+    def alignment(self,t):
+        if t in self.types:
+            return max(self.alignment(item) for item in self.types[t])
+        if t.startswith('['):
+            return self.alignment(t.split(' x ',1)[1][:-1])
+        return 1 if storage(t)==1 else 2
+
     def layout(self,t):
         if t in self.types:
             offsets = []
             size = 0
             for item in self.types[t]:
                 n = self.size(item)
-                if n>1:
+                if self.alignment(item)==2:
                     size += size%2
                 offsets.append(size)
                 size += n
-            if any(self.size(item)>1 for item in self.types[t]):
+            if self.alignment(t)==2:
                 size += size%2
             return size,offsets
         m = re.fullmatch(r'\[(\d+) x (.+)\]',t)
         if m:
             return int(m[1])*self.size(m[2]),[]
-        return (1 if t in ('i1','i8') else scalar(t)),[]
+        # i17..i24 occupy three bytes but have four-byte array stride.
+        return (1 if storage(t)==1 else scalar(t)),[]
 
     def size(self,t):
         return self.layout(t)[0]
@@ -113,8 +134,10 @@ class Module:
                 self.strings[name] = ('str'+str(len(self.strings)),data)
         else:
             items = fields(value[1:-1]) if t.startswith('[') else [value]
-            width = self.size(t.split()[-1].rstrip(']'))
-            data = b''.join((literal(operand(v)) % (1<<(8*width))).to_bytes(width,'little') for v in items)
+            item = t.split()[-1].rstrip(']')
+            width = self.size(item)
+            mask = (1<<bits(item))-1
+            data = b''.join((literal(operand(v)) & mask).to_bytes(width,'little') for v in items)
         require(len(data)==n,'unexpected initializer for '+name)
         if len(self.data)%2:
             self.data.append(0)
@@ -166,16 +189,26 @@ class Function:
         require(self.frame<=8192,'frame too large')
         return base
 
-    def load(self,v,r=0,hi=0):
+    def load(self,v,r=0,hi=0,t=None):
         if v.startswith('%'):
             self.code(f'ld r{r},[r6],{self.slots[v]+hi*2}')
         else:
             val = self.module.address[v] if v.startswith('@') else literal(v)
+            if t:
+                val &= (1<<bits(t))-1
             self.code(f'ldi r{r},{(val>>(16*hi))&65535}')
 
+    def mask(self,t,*regs,scratch=4):
+        # SSA values are zero-padded in their last word. Reconstruct a
+        # signed operand only for instructions that interpret the sign bit.
+        high,n = divmod(bits(t),16)
+        if n:
+            self.code(f'ldi r{scratch},{(1<<n)-1}')
+            for r in regs:
+                self.code(f'and r{r+high},r{scratch}')
+
     def store(self,v,t,r=0):
-        if t in ('i1','i8'):
-            self.code(f'ldi r5,{1 if t=="i1" else 255}',f'and r{r},r5')
+        self.mask(t,r,scratch=5)
         for h in range(scalar(t)//2):
             self.code(f'st r{r+h},[r6],{self.slots[v]+h*2}')
 
@@ -183,7 +216,7 @@ class Function:
         moves = self.phis.get(target,[])
         for dest,t,options in moves:
             for h in range(scalar(t)//2):
-                self.load(options[self.block],0,h)
+                self.load(options[self.block],0,h,t)
                 self.code('push r0')
         for dest,t,_ in reversed(moves):
             for h in reversed(range(scalar(t)//2)):
@@ -235,7 +268,7 @@ class Function:
         if op.startswith('ret '):
             if self.ret!='void':
                 for h in range(scalar(self.ret)//2):
-                    self.load(operand(op),h,h)
+                    self.load(operand(op),h,h,self.ret)
             self.code('pop r6','ret')
             return
         if op.startswith('br '):
@@ -266,19 +299,24 @@ class Function:
                         require(t.startswith('['),'bad array index')
                         t = t.split(' x ',1)[1][:-1]
                     self.load(operand(index),1)
+                    # GEP sign-extends or truncates each index to pointer width.
+                    index_type = index.split()[0]
+                    if bits(index_type)<16:
+                        self.sign(index_type,1)
                     self.code('ldi r2,'+str(self.module.size(t)),'mul r1,r2','add r0,r1')
             self.store(v,'ptr')
             return
         m = re.fullmatch(r'(load|store) (?:volatile )?(\w+)(?: ([^,]+))?, ptr (\S+), align (\d+)',op)
         if m:
             kind,t,val,addr,align = m.groups()
-            require(t in ('i1','i8') or int(align)>=2,'unaligned word')
+            size = storage(t)
+            require(size==1 or int(align)>=2,'unaligned word')
             self.load(addr,4)
             self.code('ldi r5,16')
             for h in range(scalar(t)//2):
-                suffix = 'b' if t in ('i1','i8') else ''
+                suffix = 'b' if size-2*h==1 else ''
                 if kind=='store':
-                    self.load(val,h,h)
+                    self.load(val,h,h,t)
                     self.code(f'st{suffix} r{h},[r4],{2*h}')
                 else:
                     self.code(f'ld{suffix} r{h},[r4],{2*h}')
@@ -289,20 +327,26 @@ class Function:
         if m:
             self.call(v,operand(m[1]),m[2],fields(m[3]))
             return
-        m = re.fullmatch(r'(trunc|zext|sext|ptrtoint|inttoptr) (?:nneg )?(\w+) (\S+) to (\w+)',op)
+        m = re.fullmatch(r'(trunc|zext|sext|ptrtoint|inttoptr) (?:(?:nneg|nsw|nuw) )*(\w+) (\S+) to (\w+)',op)
         if m:
             kind,t,a,dest = m.groups()
             if dest=='i64' and t=='i1' and not any(re.search(re.escape(v)+r'(?![\w.])',line)
                                                       for line in self.body if line!=stmt):
                 return
+            # Form the extended register pair, then truncate at the destination.
             self.load(a)
-            if kind=='zext' and t in ('i1','i8'):
-                self.code('ldi r4,'+('1' if t=='i1' else '255'),'and r0,r4')
+            wide = scalar(t)==4
+            if wide:
+                self.load(a,1,1)
+            if kind in ('zext','inttoptr'):
+                self.mask(t,0)
             if kind=='sext':
                 self.sign(t,0)
-                self.code('mov r1,r0','ldi r2,15','sar r1,r2')
-            else:
-                self.code('ldi r1,0')
+            if not wide:
+                if kind=='sext':
+                    self.code('mov r1,r0','ldi r2,15','sar r1,r2')
+                else:
+                    self.code('ldi r1,0')
             self.store(v,dest)
             return
         if op.startswith('select i1 '):
@@ -319,22 +363,23 @@ class Function:
             self.code(end+':')
             self.store(v,t)
             return
-        m = re.fullmatch(r'(?:icmp )?(\w+) (?:(?:nuw|nsw|exact|disjoint) )*(i\d+|ptr) (\S+), (\S+)',op)
+        m = re.fullmatch(r'(?:icmp (?:samesign )?)?(\w+) (?:(?:nuw|nsw|exact|disjoint) )*(i\d+|ptr) (\S+), (\S+)',op)
         require(m,'unsupported IR')
         self.binary(v,*m.groups())
 
     def sign(self,t,r):
-        if t in ('i1','i8'):
-            self.code('ldi r4,'+('15' if t=='i1' else '8'),f'shl r{r},r4',f'sar r{r},r4')
+        shift = (-bits(t))%16
+        if shift:
+            r += scalar(t)//2-1
+            self.code(f'ldi r4,{shift}',f'shl r{r},r4',f'sar r{r},r4')
 
     def binary(self,v,op,t,a,b):
         wide = scalar(t)==4
         for h in range(1+wide):
             self.load(a,h,h)
             self.load(b,2+h,h)
-        if t in ('i1','i8'):
-            # LLVM writes high-bit constants as negative decimal values.
-            self.code('ldi r4,'+('1' if t=='i1' else '255'),'and r0,r4','and r2,r4')
+        # LLVM writes high-bit constants as negative decimal values.
+        self.mask(t,0,2)
         if op in ('slt','sle','sgt','sge','sdiv','srem','ashr'):
             self.sign(t,0)
             if op!='ashr':
@@ -376,9 +421,10 @@ class Function:
         reg = 0
         for arg in args:
             require('byval' not in arg and 'sret' not in arg and '...' not in arg,'aggregate or variadic argument')
-            for h in range(scalar(arg.split()[0])//2):
+            arg_type = arg.split()[0]
+            for h in range(scalar(arg_type)//2):
                 require(reg<4,'more than four argument words')
-                self.load(operand(arg),reg,h)
+                self.load(operand(arg),reg,h,arg_type)
                 reg += 1
         special = {'fm_core':['coreid r0'],'fm_send':['send r0'],'fm_recv':['recv r0'],
                    'fm_read':['ldi r1,242','ld r0,[r0]'],
