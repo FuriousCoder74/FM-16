@@ -8,6 +8,27 @@ Built on arm64 macOS with Apple Clang 21.0.0, Python 3.9.6, Pillow 11.3.0 and th
 
 ## Reproduction
 
+### Guest compiler compatibility
+
+With the [release build and Python environment](README.md#build) ready, run each test from the repository root. Each run replaces the generated disk and logs.
+
+```sh
+CLANG=/usr/bin/clang sh demos/hostile_system/test.sh
+CLANG="$(brew --prefix llvm@22)/bin/clang" sh demos/hostile_system/test.sh
+```
+
+Apple Clang 21.0.0 and Homebrew Clang 22.1.8 both produced a playable five-sector campaign. The measurements and disk hashes below are for Apple Clang. Clang 22 lowered the title-mode check in `draw()` to the following seven-bit lookup in `build/hostile/game.ll`.
+
+```llvm
+%switch.cast = trunc i16 %0 to i7
+%switch.downshift = lshr i7 -31, %switch.cast
+%switch.masked = trunc i7 %switch.downshift to i1
+```
+
+FuryCC previously rejected the first instruction in `scalar()` when emitting the result store. The lookup tests bits 0, 5 and 6 of the seven-bit value 97 (`-31` in signed form). These bits correspond to title, options and credits. The [compiler regression test](../../tests/compiler.py) exercises this IR directly even when the host Clang chooses a different optimization.
+
+### Disk and replay checks
+
 The [build and test commands](README.md#build) generate the disks, assembly, IR, address maps, resources, a sector manifest with SHA-256 hashes, pilot logs, RGB captures and input traces under `build/`. The game disk has SHA-256 `d82b7fbc8168104dd9b67b746d1ed008a0820e6cf79e25e233b57f56855e7f96`. The standalone speech disk has SHA-256 `f5184f7cf1d698e63d64f1930b0da6cbc893d9d42dd13d5a9ec9cbb8c5b17739`.
 
 [pilot.cpp](pilot.cpp) reads guest symbols and schedules keys, mouse buttons and joystick bits through the stock Machine input API. It never writes guest memory. After boot and title settling at tick 100,000,000 it starts counting refreshes. The [45-event trace](blackout.events) also runs independently in the release CLI. At tick 778,800,000 its PPM matched the pilot's extraction frame byte for byte with SHA-256 `be175e5aae223a1154b498b7e185de69d4b196189a5802af6c54feafad25b833`.

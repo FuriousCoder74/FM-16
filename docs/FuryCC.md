@@ -88,6 +88,13 @@ The machine runs the generated program entirely on its own cores.
   to two bytes. Supported 32-bit operations include loads, stores,
   extension, truncation, addition, subtraction, bitwise logic and equality.
   Wide multiplication, division, shifts and ordering remain open.
+- Clang can introduce narrower LLVM integers during optimization. FuryCC
+  keeps `i1` through `i16` in one register word and `i17` through `i32` in
+  two, with the same operation limits as `i32` for two-word values. Results
+  wrap at their declared bit width. Signed operations use that width's
+  sign bit. Loads and stores touch only the bytes needed for the value.
+  For example, `i7` uses one byte, `i12` uses two, and `i24` uses three
+  with a four-byte array stride.
 - Near pointers use a 16-bit byte offset in DRAM bank 16. Static data
   occupies 0400–7FFF hex. The two cores have separate descending frame
   areas above that. A single frame is limited to 8192 bytes.
