@@ -1659,7 +1659,9 @@ Explicitly disable inherited layers when taking over from another program.
 
 **Complete listing — `panel.asm`**
 
+~~~{=latex}
 \begingroup\small\setlength{\baselineskip}{10.7pt}
+~~~
 
 ~~~text
 .section PRAM
@@ -1711,7 +1713,9 @@ commands:
 finish:
 ~~~
 
+~~~{=latex}
 \endgroup
+~~~
 
 The command count is 36 words, including the two-word END. Label
 subtraction gives **bytes**, so the program divides by two. Polling GPU
@@ -2360,7 +2364,9 @@ data, so expect to see their contents if the front page starts at zero.
 
 **Complete listing — `beacon.asm`**
 
+~~~{=latex}
 \begingroup\small\setlength{\baselineskip}{10.7pt}
+~~~
 
 ~~~text
 .section PRAM
@@ -2418,7 +2424,9 @@ jmp animate
 .org 0x200064
 ~~~
 
+~~~{=latex}
 \endgroup
+~~~
 
 \clearpage
 
