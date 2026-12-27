@@ -41,16 +41,21 @@
 }
 - (void)pauseMachine:(id)sender {
     paused=!paused;
-    if (paused) { [self stopSampler]; [player stop]; }
+    browsePC.reset();
+    if (paused) {
+        runTarget.reset();
+        if (session->stop.reason=="limit") session->stop={};
+        [self stopSampler]; [player stop];
+    }
+    [self refreshDebug:nil];
     [self updateInspector];
 }
 - (void)stepCore:(NSMenuItem *)item {
     if (!paused) [self pauseMachine:nil];
     auto &m=*screen->machine;
-    auto &c=m.cpu[item.tag];
-    auto before=c.retired;
-    for (int n=0;n<400000 && c.stage!=Stopped && c.retired==before;++n)
-        m.run(1);
+    browsePC.reset();
+    session->advance(debug::Action::Step,400000,int(item.tag));
+    [self refreshDebug:nil];
     m.audio.clear();
     screen.needsDisplay=YES;
     [self inspect:nil];

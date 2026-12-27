@@ -1,4 +1,4 @@
-#include "machine.hpp"
+#include "debug.hpp"
 #include "empty_disk.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <AppKit/AppKit.h>
@@ -281,6 +281,15 @@ static NSString *resource(NSString *name) {
     NSString *path;
     NSMenuItem *mountedDisk;
     NSTimer *timer;
+    std::unique_ptr<debug::Session> session;
+    std::optional<std::pair<int,Addr>> runTarget;
+    std::optional<Addr> browsePC;
+    NSPanel *debugWindow;
+    NSTextView *debugCode, *debugRegisters, *debugDetail;
+    NSTextField *debugStatus, *debugTarget, *debugCondition, *debugMemory, *debugLength;
+    NSPopUpButton *debugPage, *debugItems, *debugMode, *debugActor;
+    NSButton *debugBoth, *debugWords;
+    NSSegmentedControl *debugCore;
     NSPanel *inspector;
     NSTextField *registers;
     bool paused;
@@ -348,6 +357,7 @@ static NSString *resource(NSString *name) {
              action:@selector(sendFunctionKey:) key:@""].tag = firstFunctionKey + i;
     NSMenu *debug=[self menu:@"Debug"];
     [self item:debug title:@"Restart and Record Controls…" action:@selector(recordControls:) key:@""];
+    [self item:debug title:@"Assembly Debugger" action:@selector(assemblyDebugger:) key:@"d"];
     [self item:debug title:@"Machine Inspector" action:@selector(inspect:) key:@"i"];
     [self item:debug title:@"Pause" action:@selector(pauseMachine:) key:@"p"];
     [self item:debug title:@"Step Core 0" action:@selector(stepCore:) key:@"1"].tag=0;
@@ -363,6 +373,7 @@ static NSString *resource(NSString *name) {
     [screen joystick];
 }
 #include "Inspector.inc"
+#include "Debugger.inc"
 - (void)sendFunctionKey:(NSMenuItem *)item {
     Word key = item.tag;
     for (auto &entry : screen->held)
@@ -468,6 +479,7 @@ static NSString *resource(NSString *name) {
     }
     auto p = (const Byte *)data.bytes;
     screen->machine->mount({p, p + data.length}, writable);
+    [self resetDebug:NO];
     path = fileName;
     [self title];
 }
@@ -483,6 +495,7 @@ static NSString *resource(NSString *name) {
         [self warning:@"The new FuryDisk was saved but could not be mounted."];
         return NO;
     }
+    [self resetDebug:NO];
     path = url.path;
     [self title];
     return YES;
@@ -513,6 +526,7 @@ static NSString *resource(NSString *name) {
     if (![self flush])
         return;
     screen->machine->eject();
+    [self resetDebug:NO];
     path = nil;
     [self title];
 }
@@ -635,6 +649,7 @@ static NSString *resource(NSString *name) {
     if (NSEvent.modifierFlags & NSEventModifierFlagShift)
         fresh->key(481, true);
     screen->machine = std::move(fresh);
+    [self resetDebug:YES];
     screen->pointerX = screen->pointerY = 0;
     [screen refreshCursor];
     [screen syncPointer];
@@ -644,7 +659,17 @@ static NSString *resource(NSString *name) {
     auto &m = *screen->machine;
     if (paused) return;
     if (window.isKeyWindow) [screen pollControllers];
-    m.run(400000);
+    if (session->active() || debugWindow.visible || runTarget) {
+        auto stop = runTarget ? session->advance(debug::Action::Cursor,400000,runTarget->first,runTarget->second)
+                              : session->advance(debug::Action::Continue,400000);
+        if (stop.reason!="limit") {
+            [self pauseMachine:nil];
+            [self assemblyDebugger:nil];
+            screen.needsDisplay=YES;
+            return;
+        }
+        if (debugWindow.visible && (m.ticks/400000)%6==0) [self refreshDebug:nil];
+    } else m.run(400000);
     if (inspector.visible) [self updateInspector];
     [self syncSampler];
     [self syncCameras];

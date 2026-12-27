@@ -3,6 +3,61 @@
     screen = [[DisplayView alloc] initWithFrame:NSMakeRect(0, 0, 640, 400)];
     [self restart:nil];
     [self menus];
+    [self assemblyDebugger:nil];
+    [debugWindow.contentView layoutSubtreeIfNeeded];
+    if (debugCode.enclosingScrollView.frame.size.width < 400 ||
+        debugRegisters.enclosingScrollView.frame.size.height < 200 ||
+        ![debugCode.string containsString:@"F00000"]) {
+        NSLog(@"Assembly workspace layout %@  %@  %lu chars",
+            NSStringFromRect(debugCode.enclosingScrollView.frame),
+            NSStringFromRect(debugRegisters.enclosingScrollView.frame),
+            (unsigned long)debugCode.string.length);
+        return 70;
+    }
+    debugTarget.stringValue=@"0xf00000";
+    NSButton *control=[NSButton new];
+    control.tag=9;
+    [self debugAction:control];
+    [self frame:nil];
+    if (!paused || session->stop.reason!="breakpoint" || screen->machine->ticks) return 71;
+    control.tag=4;
+    [self debugAction:control];
+    if (screen->machine->cpu[0].retired!=1) return 72;
+    control.tag=2;
+    [self debugAction:control];
+    if (!paused || screen->machine->ticks || session->breaks.size()!=1) return 73;
+    control.tag=8;
+    [self debugAction:control];
+    if (session->active()) return 74;
+    auto hash=screen->machine->stateHash();
+    for (NSInteger i=0;i<debugPage.numberOfItems;++i) {
+        [debugPage selectItemAtIndex:i];
+        [self refreshDebug:nil];
+    }
+    if (hash!=screen->machine->stateHash()) return 75;
+    if ([NSProcessInfo.processInfo.arguments containsObject:@"--debug-square"]) {
+        [self insert:@"assembly-debug/square.f32" writable:NO];
+        [self restart:nil];
+        session->loadMap("assembly-debug/square.fmdebug.json");
+        debugCore.selectedSegment=1;
+        debugTarget.stringValue=@"WORKER";
+        control.tag=9;
+        [self debugAction:control];
+        auto hit=session->advance(debug::Action::Continue,50000000);
+        if (hit.reason!="breakpoint" || hit.core!=1) return 76;
+        [self pauseMachine:nil];
+        if (![debugCode.string containsString:@"square.asm:27"] ||
+            ![debugCode.string containsString:@"WORKER:"]) return 77;
+        control.tag=4;
+        [self debugAction:control];
+        if (screen->machine->cpu[1].r[0]!=12) return 78;
+        [self unmount:nil];
+        if (session->active() || !session->map.boot.empty()) return 79;
+        [self restart:nil];
+        [self pauseMachine:nil];
+    }
+    [debugWindow orderOut:nil];
+    [self pauseMachine:nil];
     screen->machine->run(43000000);
     if (screen->machine->cpu[0].fault || !screen->machine->cpu[0].blocked)
         return 1;

@@ -183,6 +183,10 @@ struct Archive {
         if (version>=3)
             for(int i=0;i<4;i++) storage(m,i);
         for(auto t:m.turn) require(t<10);
+        if (version >= 4) {
+            (*this)(m.pendingStep);
+            require(m.pendingStep && m.cpu[m.ticks & 1].stage == Fetch);
+        }
     }
 };
 static_assert(sizeof(int)==4 && sizeof(Stage)==4 && sizeof(Input::Kind)==4);
@@ -199,13 +203,15 @@ Tick Machine::stateHash() {
     a.version=2;
     for (int i=0;i<4;i++)
         if (cards[i].id==FuryDrive || drives[i].generation) a.version=3;
+    if (pendingStep) a.version=4;
     a.machine(*this);
     return checksum(a.bytes);
 }
 void Machine::saveState(const std::string &path) {
     Archive a;
     a.bytes.reserve(mem.size()+disk.image.size()+2000000);
-    Addr magic=0x53363146,version=3;
+    Addr magic=0x53363146,version=pendingStep ? 4 : 3;
+    a.version=version;
     a(magic,version);
     a.machine(*this);
     Tick hash=checksum(a.bytes);
@@ -227,7 +233,7 @@ void Machine::loadState(const std::string &path) {
     a.cursor=0;
     Addr magic{},version{};
     a(magic,version);
-    Archive::require(magic==0x53363146 && (version>=1 && version<=3));
+    Archive::require(magic==0x53363146 && (version>=1 && version<=4));
     a.legacy=version==1;
     a.version=version;
     a.mounted=this;

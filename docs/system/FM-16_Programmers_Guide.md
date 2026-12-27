@@ -1223,6 +1223,11 @@ patches, sequencer instructions, voice layouts and effect memory sizes.
 
 # Inspecting a running system
 
+For source breakpoints, build with `sdk/disk.py --debug-map` and open
+**Debug → Assembly Debugger** in the Mac app. The
+[SDK walkthrough](../FurySDK.md#debug-assembly-by-source-line) follows
+a message from Core 0 to the worker on Core 1.
+
 Use the Mac Debug menu to pause, inspect the cores and devices, and
 step one core. The other core and devices continue to advance during a
 step. For a reproducible test, run the same disk with FuryDbg from the

@@ -5,7 +5,7 @@ from struct import Struct, pack as encode
 from dataclasses import dataclass
 
 from boot import MAX_EXE, SECTOR, inspect_exe, pack, read_exe
-from outputs import write_output
+from outputs import check_outputs, write_output
 from furyasm import assemble
 
 SECTORS = 65536
@@ -261,6 +261,8 @@ def build_image(exe, sources, inputs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--debug-map', type=Path, help='write assembly source and symbols as JSON')
+    parser.add_argument('--rom', type=Path, help='bind debug map to this firmware image')
     parser.add_argument('--exe', action='store_true', help='input is a packed FM16 executable')
     parser.add_argument('--raw', action='append', default=[], metavar='NAME=file',
                         help='append a binary resource after assembly resources (repeatable)')
@@ -270,8 +272,22 @@ def main():
     args = parser.parse_args()
     try:
         inputs = {args.source.resolve()}
-        exe = read_exe(args.source) if args.exe else pack(assemble(args.source, inputs)[0])
+        debug = None
+        if args.debug_map:
+            if args.exe:
+                parser.error('--debug-map requires assembly input')
+            from debugmap import DebugMap
+            debug = DebugMap(args.source)
+        elif args.rom:
+            parser.error('--rom requires --debug-map')
+        exe = read_exe(args.source) if args.exe else pack(assemble(args.source, inputs, debug=debug)[0])
         disk = build(exe, args.resources, inputs, args.raw)
+        if debug:
+            if args.rom:
+                inputs.add(args.rom.resolve())
+            check_outputs([args.output, args.debug_map], inputs)
+            metadata = debug.serialize(exe, inspect_exe(exe), args.rom)
+            write_output(args.debug_map, metadata, inputs)
         write_output(args.output, disk, inputs)
     except (ValueError, OSError, SyntaxError) as error:
         parser.error(str(error))

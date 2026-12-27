@@ -72,6 +72,12 @@ prism_commands = [
     ('TRIANGLE', 14, 'byte, x0, y0, x1, y1, x2, y2'),
     ('RECT', 12, 'byte, left, top, right exclusive, bottom exclusive'),
 ]
+# Host metadata only. Keep generated debugger identities independent of line endings.
+def contract_digest():
+    import hashlib
+    return hashlib.sha256(Path(__file__).read_text(encoding='utf-8').encode()).hexdigest()
+
+
 if __name__=='__main__':
     names=', '.join(ops)
     mnemonics=', '.join('"'+name+'"' for name in ops)
@@ -80,15 +86,19 @@ if __name__=='__main__':
     ranges=', '.join('{'+hex(base)+', '+hex(base+size)+'}' for base,size in regions.values())
     mmio=',\n'.join(f'{k}=0x{v:x}' for k,v in regs.items())
     lengths = ', '.join(str(n) for _,n,_ in prism_commands)
+    prism_names = ', '.join('"'+label+'"' for label,_,_ in prism_commands)
     controls = ", ".join("X_"+k for k in voice_controls)
     Path(sys.argv[1]).write_text(f'''#pragma once
 #include <cstdint>
 namespace fm {{
+inline constexpr const char contractDigest[] = "{contract_digest()}";
+inline constexpr const char *regionNames[] = {{ {', '.join('"'+name+'"' for name in regions)} }};
 inline constexpr std::uint32_t memoryRegions[][2] = {{ {ranges} }};
 enum Op {{ {names} }};
 inline constexpr const char *mnemonics[]={{ {mnemonics} }};
 enum class Format {{ {formats} }};
 inline constexpr Format formats[]={{ {table} }};
+inline constexpr const char *prismNames[] = {{ {prism_names} }};
 inline constexpr unsigned prismWords[] = {{ {lengths} }};
 enum VoiceControl : unsigned {{ {controls}, X_COUNT }};
 enum Register : std::uint32_t {{ {mmio} }};
