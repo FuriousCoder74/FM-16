@@ -123,7 +123,7 @@ void Machine::render() {
     if (d.fetched < 2 || d.fetched < c[1]) {
         if (!d.length || d.list > 1048576 - 2*d.length || d.list % 2)
             return finish(4);
-        c[d.fetched++] = read(&mem[0x200000 + d.list]);
+        c[d.fetched++] = deviceWord(Actor::Prism, 0x200000 + d.list);
         d.list += 2;
         --d.length;
         if (d.fetched == 2) {
@@ -161,7 +161,7 @@ void Machine::render() {
     }
     if (c[0] == 10) {
         if (d.x >= 0 && d.x < c[4] && d.y >= 0 && d.y < c[5])
-            mem[0x200000 + d.dst + unsigned(d.y) * c[6] + d.x] = c[7];
+            prismWrite(0x200000 + d.dst + unsigned(d.y) * c[6] + d.x, c[7]);
         int x1 = int16_t(c[10]), y1 = int16_t(c[11]);
         if (d.x == x1 && d.y == y1) {
             d.fetched = 0;
@@ -185,11 +185,11 @@ void Machine::render() {
         if (++d.pos == total)
             d.fetched = 0;
     };
-    auto &pixel = mem[0x200000 + d.dst + unsigned(y) * c[6] + x];
+    Addr dest = 0x200000 + d.dst + unsigned(y) * c[6] + x;
     if (c[0] == 12) {
         if (x >= int16_t(c[8]) && y >= int16_t(c[9]) &&
             x < int16_t(c[10]) && y < int16_t(c[11]))
-            pixel = c[7];
+            prismWrite(dest, c[7]);
         return advance();
     }
     if (c[0] == 11) {
@@ -210,13 +210,13 @@ void Machine::render() {
             if (dist < 0 || (!dist && (dy > 0 || (!dy && int16_t(c[b]) < int16_t(c[a])))))
                 return advance();
         }
-        pixel = c[7];
+        prismWrite(dest, c[7]);
         return advance();
     }
     if (c[0] == 1)
         d.value = c[7];
     else if (c[0] == 8 && !d.phase) {
-        if (!mem[0x200000 + pair(c[10], c[11]) + unsigned(y) * c[12] + x])
+        if (!deviceByte(Actor::Prism, 0x200000 + pair(c[10], c[11]) + unsigned(y) * c[12] + x))
             return advance();
         d.phase = 3;
         return;
@@ -231,15 +231,16 @@ void Machine::render() {
             } else if (x < 0 || y < 0 || x >= c[10] || y >= c[11])
                 return advance();
         }
-        d.value = mem[0x200000 + d.src + unsigned(y) * c[9] + x];
+        d.value = deviceByte(Actor::Prism, 0x200000 + d.src + unsigned(y) * c[9] + x);
         if (c[0] == 7 && !d.value)
             return advance();
         d.phase = 1;
         return;
     } else if (c[0] >= 3 && c[0] <= 6 && d.phase == 1) {
+        Byte pixel = deviceByte(Actor::Prism, dest);
         switch (c[0]) {
         case 3:
-            d.value = mem[0x320000 + d.value * 256 + pixel];
+            d.value = deviceByte(Actor::Prism, 0x320000 + d.value * 256 + pixel);
             break;
         case 4:
             d.value &= pixel;
@@ -254,7 +255,7 @@ void Machine::render() {
         d.phase = 2;
         return;
     }
-    pixel = d.value;
+    prismWrite(dest, d.value);
     advance();
 }
 } // namespace fm

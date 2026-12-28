@@ -72,6 +72,7 @@ Both demos use the [native Prism3D library](sdk/prism3d/README.md). The standard
 
 ## Explore the machine
 
+- **Write and debug assembly.** Read the [Assembly Language Programmer’s Reference (PDF)](docs/FM-16_Reference.pdf) or its [Markdown source](docs/FM-16_Assembly_Language_Programmers_Reference.md). Follow the [two-core debugger walkthrough](docs/FurySDK.md#debug-assembly-by-source-line) in FuryDbg or the Mac app.
 - **Make a game.** Start with the [assembly examples](docs/system/examples/) or [FuryCC and FuryC++](docs/FuryCC.md). [Reef](demos/reef/README.md#build) has a separate asset build.
 - **Make art and music.** Open `build/FuryStudio.app` for [PrismPaint and CloverTracker](docs/FuryStudio.md), or boot their disks in FuryOS. [Listen to Firefly](docs/audio/firefly.wav).
 - **Play a text adventure.** Boot [Splashdown](docs/Splashdown.md) and explore its illustrated manual.

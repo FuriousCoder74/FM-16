@@ -1,6 +1,6 @@
 #include "machine.hpp"
 namespace fm {
-static int length(Word w) {
+int instructionWords(Word w) {
     unsigned op = w >> 10, a = w >> 6 & 15, b = w >> 2 & 15, m = w & 3;
     if (op >= std::size(formats))
         return 0;
@@ -31,6 +31,7 @@ void Machine::trap(int i, int vector, int code) {
     auto &c = cpu[i];
     if (code)
         c.fault = code;
+    if (observer) observer->trap(i, vector, code);
     if (trace)
         log("vector", i, c.pc, vector);
     c.vector = ROM + 256 + 4 * vector;
@@ -47,6 +48,7 @@ void Machine::push(int i, int count) {
     if (sp > TOP || sp < RAM + count * 2 || sp % 2) {
         if (c.entering) {
             c.fault = 4;
+            if (observer) observer->trap(i,14,4);
             c.stage = Stopped;
         } else {
             c.next = c.pc;
@@ -80,6 +82,7 @@ void Machine::execute(int i) {
             c.stage = Stopped;
             if (!c.fault)
                 c.fault = 2;
+            if (observer) observer->trap(i,14,c.fault);
             return;
         }
         push(i, 3);
@@ -99,6 +102,10 @@ void Machine::execute(int i) {
     }
     if (c.stage == Fetch || c.stage == Extension) {
         bool first = c.stage == Fetch;
+        if (first && observer && observer->beforeFetch(i)) {
+            pendingStep = true;
+            return;
+        }
         if (first)
             c.next = c.pc;
         if (!executable(c.next))
@@ -111,7 +118,7 @@ void Machine::execute(int i) {
                 log("fetch", i, c.pc, w);
             c.ir = w;
             c.ext = 0;
-            int n = length(w);
+            int n = instructionWords(w);
             if (!n)
                 return fault(1);
             if (n == 2) {
@@ -240,6 +247,7 @@ void Machine::execute(int i) {
             if (!(p < 0x40000 || (p >= ROM && p < ROM + 32768)))
                 return fault(2);
             r[a] = byte ? mem[p] : read(&mem[p]);
+            observe(Actor(i), p, byte ? 1 : 2, false, r[a], r[a]);
             break;
         }
         if (!(p >= RAM && p < TOP) &&
@@ -359,10 +367,12 @@ void Machine::grant(int i) {
     };
     if (c.count) {
         bool store = c.entering || op == CALL || op == CALLR || op == PUSH;
+        Word old = read(&mem[p]);
         if (store)
             write(&mem[p], c.saved[c.index]);
         else
-            c.saved[c.index] = read(&mem[p]);
+            c.saved[c.index] = old;
+        observe(Actor(i), p, 2, store, old, c.saved[c.index]);
         c.addr += store ? -2 : 2;
         if (++c.index < c.count)
             return;
@@ -392,10 +402,12 @@ void Machine::grant(int i) {
         Word value = c.r[a];
         if (!access(i, p, op == ST, value))
             return fault(2);
+        observe(Actor(i), p, 2, op == ST, -1, value);
         if (op == LD)
             c.r[a] = value;
     } else {
-        Word old = read(&mem[p]);
+        bool byte = op == STB || op == LDB;
+        Word old = byte ? mem[p] : read(&mem[p]);
         auto &dest = c.r[a];
         if (op == ST)
             write(&mem[p], dest);
@@ -403,20 +415,26 @@ void Machine::grant(int i) {
             mem[p] = dest;
         else if (op == CAS || op == XCHG) {
             bool equal = dest == old;
+            if (!c.exclusive) observe(Actor(i), p, 2, false, old, old);
             if ((equal || op == XCHG) && !c.exclusive) {
                 owner = i;
                 c.exclusive = true;
                 return;
             }
-            if (equal || op == XCHG)
+            if (equal || op == XCHG) {
                 write(&mem[p], op == CAS ? c.r[c.ext] : dest);
+                observe(Actor(i), p, 2, true, old, read(&mem[p]));
+            }
             if (op == CAS)
                 c.flags = (c.flags & ~Z) | (equal ? Z : 0);
             owner = -1;
             c.exclusive = false;
             dest = old;
         } else
-            dest = op == LDB ? mem[p] : old;
+            dest = old;
+        if (op != CAS && op != XCHG)
+            observe(Actor(i), p, byte ? 1 : 2, op == ST || op == STB, old,
+                    byte ? Byte(dest) : dest);
     }
     c.finish();
 }

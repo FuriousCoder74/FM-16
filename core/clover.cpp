@@ -64,9 +64,10 @@ bool Machine::sound(Addr p, bool store, Word &v) {
 }
 
 Tick Machine::nextDelay() {
-    auto b = &mem[0x300000 + sequence];
+    Addr p = 0x300000 + sequence;
     aramBusy += 2;
-    Tick delta=pair(read(b),read(b+2));
+    auto low = deviceWord(Actor::Clover, p);
+    Tick delta=pair(low,deviceWord(Actor::Clover,p+2));
     unsigned tempo=reg(SEQ_TEMPO);
     return delta ? std::max<Tick>(1,delta*256/(tempo ? tempo : 256)) : 0;
 }
@@ -81,9 +82,10 @@ void Machine::sequenceTick() {
     };
     unsigned batch=0;
     while (reg(PLAY) && samples >= due) {
-        auto p=&mem[0x300000 + sequence];
-        unsigned op=p[4], k=p[5];
-        Word arg=read(p+6);
+        Addr p = 0x300000 + sequence;
+        Word command = deviceWord(Actor::Clover,p+4);
+        unsigned op=command&255, k=command>>8;
+        Word arg=deviceWord(Actor::Clover,p+6);
         aramBusy+=2;
         if (++batch>128 || op>10 || (k>=4 && op!=9 && op!=10))
             return end(true);
@@ -236,7 +238,7 @@ int Machine::processEffect(int voice, int input) {
     auto tap = [&](unsigned start, unsigned size, unsigned delay) {
         ++aramBusy;
         unsigned slot = (fx.phase + size - delay) % size;
-        return delay > fx.frames ? 0 : int(int16_t(read(&mem[0x300000+base+2*(start+slot)])));
+        return delay > fx.frames ? 0 : int(int16_t(deviceWord(Actor::Clover,0x300000+base+2*(start+slot))));
     };
     auto store = [&](unsigned start, unsigned size, int x) {
         ++aramBusy;
@@ -383,7 +385,7 @@ void Machine::sample() {
                     event(8192);
                     continue;
                 }
-                auto pcm = [&](Addr p) { ++aramBusy; return int(std::int8_t(mem[0x300000 + p])) * 16; };
+                auto pcm = [&](Addr p) { ++aramBusy; return int(std::int8_t(deviceByte(Actor::Clover,0x300000 + p))) * 16; };
                 value = pcm(v.position);
                 if (gate & 16) {
                     int b = pcm(v.position + 1 < end ? v.position + 1 : gate & 8 ? loop : v.position);

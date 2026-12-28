@@ -131,6 +131,9 @@ void Machine::arbitrateBus() {
                 Addr &p = dest ? d.dst : d.src;
                 auto size = d.width();
                 Word v = dest ? d.fifo.front() : 0;
+                int old = -1;
+                if (observer && bus < 6 && dest)
+                    old = size == 2 ? read(&mem[p]) : mem[p];
                 if (bus >= 6) {
                     if (p == LUT_DATA && reserved[4])
                         continue;
@@ -143,6 +146,7 @@ void Machine::arbitrateBus() {
                         mem[p] = v;
                 } else
                     v = size == 2 ? read(&mem[p]) : mem[p];
+                observe(Actor(k + 2), p, size, dest, dest ? old : v, size == 1 ? Byte(v) : v);
                 if (trace)
                     log(dest ? "write" : "read", k, p, v);
                 unsigned mode = d.control >> (dest ? 5 : 3) & 3;

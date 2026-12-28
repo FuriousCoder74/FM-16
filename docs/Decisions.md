@@ -449,3 +449,18 @@ Restore requires the same media contents, generation and access already
 mounted in that slot. No host path is restored from the snapshot. Older
 versions still require matching ROM bytes. Input recordings alone do not
 contain backing images, host insertions or host I/O failures.
+
+## 044 — Assembly source maps and pre-fetch checkpoints
+
+The disk packer can emit a host-side `fm16-debug-map-v1` file from
+FuryASM's resolving pass. A map identifies the boot executable separately
+from writable save data and can also identify the ROM. The disk layout,
+instruction encoding and PRAM protection remain unchanged. See the
+[SDK guide](FurySDK.md#source-map-contract) for validation and usage.
+
+A bus grant can retire an instruction on the same tick as the next fetch.
+When the debugger pauses at that fetch, snapshot v4 records that the
+tick's device and arbitration work has already run. Restoring resumes
+at the CPU step so the machine performs that work exactly once. Saves
+at whole-tick boundaries still use v3. The reader accepts v1 through v4.
+Breakpoints, watchpoints and trace history belong to the host session.

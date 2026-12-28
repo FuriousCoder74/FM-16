@@ -12,32 +12,39 @@ void Machine::run(Tick n) {
     unsigned toLine = unsigned((1000 - ticks % 1000) % 1000);
     unsigned toFrame = unsigned(400000 - ticks % 400000) - 1;
     while (n--) {
-        if (!external.empty() || repeating)
-            deliver();
-        if (ticks >= nextCard) cardTick();
-        reserved[3] = aramBusy || phase + 22050 >= 24000000;
-        if (aramBusy) {
-            --aramBusy;
-            if (!effectWrites.empty() && effectWrites.front().tick==ticks) {
-                auto op=effectWrites.front();
-                write(&mem[op.address],op.value);
-                if (trace) log("clover",0,op.address,op.value);
-                effectWrites.pop_front();
+        // Bus retirement can expose a new PC on the very same tick.
+        // On resume don't deliver inputs, arbitrate or clock devices twice.
+        if (!pendingStep) {
+            if (!external.empty() || repeating)
+                deliver();
+            if (ticks >= nextCard) cardTick();
+            reserved[3] = aramBusy || phase + 22050 >= 24000000;
+            if (aramBusy) {
+                --aramBusy;
+                if (!effectWrites.empty() && effectWrites.front().tick==ticks) {
+                    auto op=effectWrites.front();
+                    observe(Actor::Clover, op.address, 2, true, read(&mem[op.address]), op.value);
+                    write(&mem[op.address],op.value);
+                    if (trace) log("clover",0,op.address,op.value);
+                    effectWrites.pop_front();
+                }
             }
+            scan(!toLine);
+            arbitrate();
+            for (int k = 0; k < 2; k++) {
+                auto &t = timers[k];
+                if (t.left && !--t.left) {
+                    event(256);
+                    reg(TIMER_STATUS0 + 8 * k) = 1;
+                    t.left = t.reload;
+                }
+            }
+            devices();
         }
-        scan(!toLine);
+        pendingStep = false;
         toLine = toLine ? toLine - 1 : 999;
-        arbitrate();
-        for (int k = 0; k < 2; k++) {
-            auto &t = timers[k];
-            if (t.left && !--t.left) {
-                event(256);
-                reg(TIMER_STATUS0 + 8 * k) = 1;
-                t.left = t.reload;
-            }
-        }
-        devices();
         step(ticks & 1);
+        if (pendingStep) return;
         ++ticks;
         if (toFrame)
             --toFrame;

@@ -63,18 +63,21 @@ def encode(name,args,pc,value):
             ext.append(n&65535)
     return [word]+ext
 
-def lines(path,parents=(),inputs=None):
+def lines(path,parents=(),inputs=None,debug=None):
     path=path.resolve()
     check(path not in parents, f'recursive include {path}')
     if inputs is not None:inputs.add(path)
-    for i,line in enumerate(path.read_text().splitlines(),1):
+    text = path.read_text()
+    if debug is not None:
+        debug.source(path, text)
+    for i,line in enumerate(text.splitlines(),1):
         line=re.split(r';(?=(?:[^"]*"[^"]*")*[^"]*$)',line)[0].strip()
         if line and line.split(None,1)[0].lower() in ('.include','.incbin'):
             try:
                 op,tail=line.split(None,1)
                 child=(path.parent/ast.literal_eval(tail)).resolve()
                 if op.lower()=='.include':
-                    yield from lines(child,parents+(path,),inputs)
+                    yield from lines(child,parents+(path,),inputs,debug)
                 else:
                     if inputs is not None:inputs.add(child)
                     with child.open('rb') as stream:
@@ -85,8 +88,8 @@ def lines(path,parents=(),inputs=None):
                 raise ValueError(f'{path}:{i}: {line}: {error}') from error
         elif line:yield f'{path}:{i}',line
 
-def assemble(path,inputs=None,module=None):
-    src=list(lines(path,inputs=inputs))
+def assemble(path,inputs=None,module=None,debug=None):
+    src=list(lines(path,inputs=inputs,debug=debug))
     symbols=regs.copy()
     for resolve in (False,True):
         section='PRAM'
@@ -96,9 +99,13 @@ def assemble(path,inputs=None,module=None):
                 base,limit=regions[section]
                 buf=data[section]
                 pc=base+len(buf)
+                mapping = resolve and debug is not None
+                if mapping:
+                    debug.location(where, section, pc)
                 if isinstance(line,bytes):
                     if len(buf)+len(line)>limit:raise ValueError(f'binary exceeds {section}')
                     buf.extend(line)
+                    if mapping:debug.emit(len(line), False)
                     continue
                 def val(x):
                     if module is not None and resolve:
@@ -113,6 +120,7 @@ def assemble(path,inputs=None,module=None):
                     name=match[1].upper()
                     if module is None:
                         define(name,pc)
+                        if mapping:debug.label(name)
                     elif not resolve:
                         module.label(name,section,len(buf),symbols)
                     line=line[match.end():].strip()
@@ -137,7 +145,9 @@ def assemble(path,inputs=None,module=None):
                 if op=='.ORG':
                     size=val(args[0])-pc
                     check(0<=size<=limit-len(buf), f'.org must advance within {section}');buf.extend(bytes(size))
-                elif op=='.EQU':define(args[0],val(args[1]))
+                elif op=='.EQU':
+                    define(args[0],val(args[1]))
+                    if mapping:debug.constant(args[0],symbols[args[0]])
                 elif op=='.STRING':buf.extend(ast.literal_eval(tail).encode('ascii'))
                 elif op=='.BYTE':buf.extend(val(x) if resolve else 0 for x in args)
                 else:
@@ -148,12 +158,14 @@ def assemble(path,inputs=None,module=None):
                             check(-32768<=w<=65535)
                             buf.extend((w&65535).to_bytes(2,'little'))
                         check(len(buf)<=limit, f'{section} exceeds {limit} bytes')
+                        if mapping:debug.emit(len(buf)+base-pc, False)
                         continue
                     words=encode(op,args,pc,v)
                     for w in words:
                         check(-32768<=w<=65535)
                         buf.extend((w&65535).to_bytes(2,'little'))
                 check(len(buf)<=limit, f'{section} exceeds {limit} bytes')
+                if mapping:debug.emit(len(buf)+base-pc, not op.startswith('.'))
             except Exception as e:
                 context='.incbin' if isinstance(line,bytes) else line
                 raise ValueError(f'{where}: {context}: {e}') from e

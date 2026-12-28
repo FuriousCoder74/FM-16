@@ -66,7 +66,35 @@ struct Input {
     int a, b, c;
     std::vector<Byte> pixels;
 };
+int instructionWords(Word);
+enum class Actor { CPU0, CPU1, DMA0, DMA1, DMA2, DMA3, Prism, Clover };
+struct Observer {
+    virtual bool beforeFetch(int core) = 0;
+    virtual void access(Actor, Addr, unsigned width, bool store, int old, Word value) = 0;
+    virtual void trap(int core, int vector, int code) = 0;
+    virtual ~Observer() = default;
+};
 struct Machine {
+    Observer *observer{}; // Borrowed only while advancing a debug session.
+    bool pendingStep{}; // Tick prefix complete, selected CPU has yet to fetch.
+    void observe(Actor actor, Addr p, unsigned width, bool store, int old, Word value) {
+        if (observer)
+            observer->access(actor, p, width, store, old, value);
+    }
+    Word deviceWord(Actor actor, Addr p) {
+        Word value = read(&mem[p]);
+        observe(actor, p, 2, false, value, value);
+        return value;
+    }
+    Byte deviceByte(Actor actor, Addr p) {
+        Byte value = mem[p];
+        observe(actor, p, 1, false, value, value);
+        return value;
+    }
+    void prismWrite(Addr p, Byte value) {
+        observe(Actor::Prism, p, 1, true, mem[p], value);
+        mem[p] = value;
+    }
     std::ostream *trace{}, *record{};
     bool recordPCM{}, fetchedProgram{};
     struct BusProfile { Tick requests{}, grants{}, reserved{}; };
@@ -301,5 +329,6 @@ struct Machine {
     void attach(int, bool);
     bool ready(Addr, bool);
 };
+void replay(Machine &, const std::string &);
 std::vector<Byte> file(const std::string &);
 } // namespace fm
