@@ -178,6 +178,21 @@ add_custom_command(OUTPUT PrismPaint.f32 COMMAND Python3::Interpreter
  sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py VERBATIM)
 add_custom_target(prism_paint ALL DEPENDS PrismPaint.f32)
 
+set(furydesk_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/furydesk)
+add_custom_command(OUTPUT FuryDesk.f32 FuryDesk.exe
+ COMMAND Python3::Interpreter ${furydesk_dir}/build.py ${out}
+ DEPENDS ${furydesk_dir}/build.py ${furydesk_dir}/main.asm ${furydesk_dir}/drives.inc
+ ${furydesk_dir}/directory.inc ${furydesk_dir}/browser.inc ${furydesk_dir}/folder_draw.inc
+ ${furydesk_dir}/render.inc ${furydesk_dir}/windows.inc ${furydesk_dir}/frames.inc ${furydesk_dir}/font.txt ${furydesk_dir}/coast.img
+ ${furydesk_dir}/coast.pal sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py
+ VERBATIM)
+add_custom_target(furydesk ALL DEPENDS FuryDesk.f32 FuryDesk.exe)
+add_executable(furydesk_checks tests/furydesk.cpp)
+target_link_libraries(furydesk_checks PRIVATE machine)
+add_dependencies(furydesk_checks furyos furydesk)
+add_test(NAME furydesk_native COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk.py $<TARGET_FILE:furydesk_checks>)
+
 add_executable(tidepool_checks tests/tidepool.cpp)
 target_link_libraries(tidepool_checks PRIVATE machine)
 add_dependencies(tidepool_checks tidepool furyos)

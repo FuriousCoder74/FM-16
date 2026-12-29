@@ -69,6 +69,8 @@ The compiler test is enabled when Clang can emit MSP430 LLVM IR. See [FuryCC](do
 
 After building, choose **Disk → Mount FuryDisk…** (⌘O) and select a `.f32` image from `build/`. The Disk menu shows the mounted filename. For saves, first copy the image outside `build/`, then mount that copy with **Allow guest writes to this image** enabled. Press **⌘R** to boot and **⌘E** to unmount.
 
+**[FuryDesk](demos/furydesk/README.md)** boots from `build/FuryDesk.f32` on stock FuryOS 2.1. Double-click a drive to browse it or press Tab and Return. Use the accompanying `build/FuryDesk.exe` as the root `BOOT.EXE` on a new HD to keep the internal drive free.
+
 **[Splashdown](docs/Splashdown.md)** runs the original text adventure on Gemini-16. Boot a writable copy of `build/Splashdown.f32`. The title includes the illustrated manual. Use `SAVE` and `RESTORE` for four game slots.
 
 **PrismPaint** runs in FuryStudio (Command-0) and on the FM-16. Boot a writable copy of `build/PrismPaint.f32`. Press H for help or Esc to reach FuryOS. Enter `RUN STUDIO.EXE` for animation, maps and LUT editing or `RUN SYSTEM.EXE` for disk, memory and timing tools. [Painting](docs/studio/11-PrismPaint.md) · [Native tools](docs/studio/12-Native.md)

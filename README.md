@@ -14,6 +14,8 @@ Adventure in [Sunstone](demos/sunstone/README.md), a top-down quest through an o
 
 ## FuryOS 2.1 storage and startup
 
+Boot [FuryDesk 0.3](demos/furydesk/README.md) from `build/FuryDesk.f32` to browse floppy and HD directories on the graphical desktop. Double-click a drive, use **List** for file details and **Parent** to go up a folder. Press Q to return to READY.
+
 Open **Hardware → FuryLink 1** and install **FuryDrive F32**. In a second free slot install **FuryDrive HD-256**. Insert a 32 MiB `.f32` and a 256 MiB `.f256` through the respective slot menus. On Mac, **New FuryDrive Image…** creates a formatted working disk. Type `VOLUMES` at READY. The internal drive remains the default. To boot a hard drive containing a root `BOOT.EXE`, enable its slot under **Hardware → Startup Order** and restart. See [startup and recovery](docs/FuryOS.md#startup-and-recovery) for drive priority, one-time overrides and an HD example.
 
 The emulator saves slot choices, attached HD-256 images and startup order. Restart keeps the current mount. Relaunch reconnects the HD read-only unless you approved future writes. Eject from the slot menu to disconnect it, or choose **Forget Startup HD** to keep it mounted only for this session. Hold Shift during restart to reach READY once.
