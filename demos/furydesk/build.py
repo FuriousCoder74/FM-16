@@ -106,9 +106,9 @@ def backdrop():
         (303, "Files"),
         (354, "Terminal"),
         (442, "Quit"),
-        (511, "FM-16"),
+        (508, "Prefs"),
     ]:
-        page.text(x, 6, name, BLUE if x == 511 else INK, True)
+        page.text(x, 6, name, BLUE if x == 508 else INK, True)
     for x in (101, 495, 555):
         page.rect(x, 3, 1, 13, EDGE)
         page.rect(x + 1, 3, 1, 13, WHITE)
@@ -226,7 +226,7 @@ def window_tiles():
     for i, pixel in enumerate(logo.data):
         if pixel:
             t.rect(2 * (i % logo.w), 2 * (i // logo.w), 2, 2, pixel)
-    t.text(178, 12, "0.6", GOLD, True)
+    t.text(178, 12, "0.7", GOLD, True)
     t.text(0, 39, "FM-16   /   FuryOS 2.1   /   Prism mode 4", ICE)
     t.text(0, 57, "640 x 400 pixels    256 colors    60 Hz", WHITE)
     yield "about_content", t
@@ -470,21 +470,80 @@ def assets():
             yield prefix + str(i), t
 
 
-def build(output):
-    coast = (HERE / "coast.pal").read_bytes()
-    assert len(coast) == 512
-    palette = bytearray(512)
-    palette[81 * 2 : 128 * 2] = coast[: 47 * 2]
-    for i, rgb in enumerate(COLORS, INK):
-        r, g, b = rgb >> 16, rgb >> 8 & 255, rgb & 255
-        pack_into(
-            "<H",
-            palette,
-            2 * i,
-            (round(r * 31 / 255) << 11) | (round(g * 63 / 255) << 5) | round(b * 31 / 255),
-        )
+def rgb565(rgb):
+    r, g, b = rgb >> 16, rgb >> 8 & 255, rgb & 255
+    return (round(r * 31 / 255) << 11) | (round(g * 63 / 255) << 5) | round(b * 31 / 255)
 
-    palette[128 * 2 :] = bytes(b ^ 255 for b in palette[: 128 * 2])
+
+def channels(color):
+    return (color >> 11, (color >> 6) & 31, color & 31)
+
+
+def palettes():
+    # The wallpaper uses 40 inks. Reserve seven fixed colors for the swatches
+    # so the choices remain recognizable during a live palette change.
+    assert max((HERE / "coast.img").read_bytes()) < 40
+    source = (HERE / "coast.pal").read_bytes()
+    colors = [int.from_bytes(source[i : i + 2], "little") for i in range(0, 80, 2)]
+    swatches = [0x19355B, 0x318AA5, 0x97DBF0, 0x5B4489, 0xDA97CA, 0xA23A45, 0xFFCB82]
+    for accent, gradient in [
+        (COLORS[TEAL - INK], []),
+        (0x584588, [0x141736, 0x44347A, 0x986CB6, 0x77D7C1, 0xFFF5DE]),
+        (0x943F34, [0x221836, 0x7F324A, 0xE56340, 0xFFBE66, 0xFFF9DA]),
+    ]:
+        ui = list(COLORS)
+        ui[TEAL - INK] = accent
+        wallpaper = list(colors)
+        if gradient:
+            stops = [channels(rgb565(rgb)) for rgb in gradient]
+            for i, color in enumerate(colors):
+                r, g, b = channels(color)
+                step, f = divmod(3 * r + 6 * g + b, 78)
+                r, g, b = [
+                    round((a * (78 - f) + b * f) / 78) for a, b in zip(stops[step], stops[step + 1])
+                ]
+                wallpaper[i] = (r << 11) | (g << 6) | ((g >> 4) << 5) | b
+        inks = [0] * 65 + list(map(rgb565, ui)) + wallpaper + list(map(rgb565, swatches))
+        bank = pack("<128H", *inks)
+        yield bank + bytes(b ^ 255 for b in bank)
+
+
+def pref_tiles(themes):
+    tile = Tile(176, 14, TEAL)
+    tile.mark(0, 2)
+    tile.text(32, 4, "Desktop preferences", WHITE, True)
+    yield "prefs_title", tile
+    page = backdrop()
+    for name, palette in zip(("Coast", "Aurora", "Ember"), themes):
+
+        def color(index):
+            return channels(int.from_bytes(palette[2 * index : 2 * index + 2], "little"))
+
+        fixed = [i for i in range(65, 81) if i != TEAL] + list(range(121, 128))
+        nearest = [
+            min(fixed, key=lambda j: sum((a - b) ** 2 for a, b in zip(color(i), color(j))))
+            for i in range(121)
+        ]
+        tile = Tile(108, 48)
+        for y in range(tile.h):
+            for x in range(tile.w):
+                tile.data[y * tile.w + x] = nearest[
+                    page[(21 + y * 379 // tile.h) * 640 + x * 640 // tile.w]
+                ]
+        yield "swatch_" + name, tile
+    for name in ("Cancel", "Use", "Save"):
+        tile = Tile(80, 20)
+        tile.bevel(0, 0, 80, 20)
+        tile.text(40 - len(name) * 7 // 2, 6, name, TEAL if name == "Save" else BLUE, True)
+        yield "prefs_" + name + "_tile", tile
+    tile = Tile(80, 20, FACE)
+    tile.text(26, 6, "Save", EDGE, True)
+    yield "prefs_Locked_tile", tile
+
+
+def build(output):
+    themes = list(palettes())
+    palette, aurora, ember = themes
 
     # Runtime locates any destination pixel with a scanline lookup and one add.
     table = bytearray().join(pack("<I", y * 640) for y in range(400))
@@ -501,21 +560,30 @@ def build(output):
         constants.append(f".equ {name},{0x2000 + len(table)}")
         table.extend(pack("<IHH", 0xC0000 + len(atlas), t.w, t.h))
         atlas.extend(t.data)
+    # Reserve up to 38 KiB at F0000 for the command list.
+    panel = bytearray()
+    for name, t in pref_tiles(themes):
+        constants.append(f".equ {name},{0x2000 + len(table)}")
+        table.extend(pack("<IHH", 0xFA000 + len(panel), t.w, t.h))
+        panel.extend(t.data)
+    assert len(panel) <= 0x6000
     assert len(atlas) <= 0x30000 and len(table) <= 0x1800
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "desk.asm"
         constants.append(f'.include {str(HERE / "main.asm")!r}')
         src.write_text("\n".join(constants), encoding="utf-8")
         code = furyasm.assemble(src)[0]
-    assert len(code["DRAM"]) <= 0x1000
+    assert len(code["DRAM"]) <= 0x6800
     exe = boot.pack_segments(
         [
             ("PRAM", 0, code["PRAM"]),
-            ("DRAM", 0, code["DRAM"]),
+            ("DRAM", 0, code["DRAM"][:0x1000]),
             ("DRAM", 0x1000, palette),
             ("DRAM", 0x2000, table),
+            ("DRAM", 0x5C00, aurora + ember + code["DRAM"][0x6000:]),
             ("VRAM", 0x80000, backdrop()),
             ("VRAM", 0xC0000, atlas),
+            ("VRAM", 0xFA000, panel),
         ],
         stack=0x13F000,
         version=2,

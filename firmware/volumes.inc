@@ -33,9 +33,20 @@ call drive_base
 ld r1,[r4],L0_FD_GEN_HI-L0_ID
 ld r0,[r4],L0_FD_GEN_LO-L0_ID
 mount_gen:
+; A host swap can arrive between alias resolution and mount. Compare
+; the sampled generation before adopting it for any alias-backed I/O.
+ld r2,[r6],alias_root
+test r2,r2
+jz adopt_generation
+ld r3,[r6],volume
+cmp r0,r3
+jnz fs_bad
+ld r3,[r6],generation_hi
+cmp r1,r3
+jnz fs_bad
+adopt_generation:
 st r0,[r6],volume
 st r1,[r6],generation_hi
-ld r2,[r6],alias_root
 test r2,r2
 jz ordinary_mount
 st r2,[r6],cwd

@@ -6,16 +6,20 @@ import sys
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(root / "firmware"))
-from preview import assemble_preview
+sys.path.insert(0, str(root / "sdk"))
+from struct import pack_into
 import boot
 import disk
 import furyasm
 
 
 def fixture(tmp):
-    rom, symbols, _ = assemble_preview()
-    (tmp / "furyos.bin").write_bytes(rom)
+    sections, symbols = furyasm.assemble(root / "firmware/boot.asm")
+    rom = bytearray(Path("furyos.bin").read_bytes())
+    assert rom == sections["ROM"]
+    # Simulate an older ROM's unassigned INT 5 without a second release build.
+    pack_into("<I", rom, 0x100 + (16 + 5) * 4, symbols["UNKNOWN_SERVICE"])
+    (tmp / "legacy.bin").write_bytes(rom)
     # Nested INT 5 must fail. Check BOOT:/ refers to the child disk and
     # leave the file open to exercise normal exit cleanup. A key releases
     # the child, allowing the harness to change the desktop disk first.

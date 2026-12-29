@@ -1,4 +1,4 @@
-; The standard ROM returns FFFF. Accept only the preview v1 signature and
+; Older ROMs return FFFF. Accept only the v1 handoff signature and
 ; a real physical host ID. Never infer support from the FuryOS version.
 .equ launch_op,19
 .equ launch_host,0x4f1e

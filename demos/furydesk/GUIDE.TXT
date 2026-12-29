@@ -1,4 +1,4 @@
-FuryDesk 0.6   /   Terminal guide
+FuryDesk 0.7   /   Terminal guide
 
 Try DIR to list files or VOLUMES to find a drive.
 PWD shows your current folder. CD .. goes up.
@@ -20,13 +20,13 @@ EXIT closes this terminal. Quit returns to READY.
 Running programs
 Double-click an EXE or type RUN DISK:/BOOT.EXE.
 Review the path. Tab then Return approves. Esc cancels.
-The preview reloads FuryDesk after a normal exit.
+FuryOS reloads FuryDesk after a normal exit.
 Keep the system disk mounted. Restart after a crash.
-On the standard ROM, Quit and type the command at READY.
+On an earlier ROM, Quit and type the command at READY.
 To return, RUN the desktop again, e.g. RUN LINK2:/BOOT.EXE.
 Both paths discard terminal drafts and history.
 
-Files in FuryDesk 0.6
+Files in FuryDesk 0.7
 RO means read-only. RW allows writes.
 Use Disk or Hardware > FuryLink in the emulator
 to change access. Make a working copy first.
@@ -46,3 +46,10 @@ DEL ART/NOTES.TXT
 DEL file YES skips the confirmation. Use with care.
 No overwriting, folder copies or folder deletion.
 Use a writable working disk and the updated 2.1 ROM.
+
+Desktop preferences
+Click Prefs or press F4. Try themes with 1, 2 or 3.
+Use (Return) keeps the theme for this session.
+Save (S) stores colors and window sizes and positions
+in BOOT:/DESK.CFG on your writable system disk.
+Cancel (Esc) undoes a preview. Drafts are never saved.

@@ -24,6 +24,9 @@ jge keys_loop
 ld r1,[r10],repeat_key
 cmp r0,r1
 jnz fresh_key
+ld r1,[r10],prefs_open
+test r1,r1
+jnz keys_loop
 ld r1,[r10],repeat_focus
 ld r2,[r10],order
 cmp r1,r2
@@ -54,6 +57,9 @@ dispatch_key:
 ld r1,[r10],term_job
 test r1,r1
 jnz keys_loop
+ldi r1,317
+cmp r0,r1
+jz open_prefs
 ldi r1,315
 cmp r0,r1
 jz new_terminal

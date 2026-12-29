@@ -5,7 +5,7 @@
 verbs:
 .string "CD\0DIR\0TYPE\0HELP\0CLS\0PWD\0VOLUMES\0EXIT\0RUN\0MD\0REN\0COPY\0DEL\0\0"
 term_banner:
-.string "FuryDesk 0.6   /   FuryOS 2.1     HELP for commands\0"
+.string "FuryDesk 0.7   /   FuryOS 2.1     HELP for commands\0"
 term_help:
 .string "HELP  CLS  PWD  CD path  DIR [path]  VOLUMES  TYPE file  RUN file.EXE  EXIT\0"
 term_paths:

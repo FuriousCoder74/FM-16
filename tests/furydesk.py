@@ -11,6 +11,7 @@ sys.path.insert(0, str(sdk))
 import disk
 import boot
 import furyfs2
+import furyasm
 
 
 def directory_fixture(data, hd):
@@ -70,7 +71,7 @@ def directory_fixture(data, hd):
 image = Path("FuryDesk.f32").read_bytes()
 root = disk.tree(image)
 guide = root["GUIDE.TXT"]
-assert disk.contents(image, guide["clusters"], guide["bytes"]).startswith(b"FuryDesk 0.6")
+assert disk.contents(image, guide["clusters"], guide["bytes"]).startswith(b"FuryDesk 0.7")
 row = root["BOOT.EXE"]
 exe = disk.contents(image, row["clusters"], row["bytes"])
 assert exe == Path("FuryDesk.exe").read_bytes()
@@ -82,6 +83,13 @@ with TemporaryDirectory() as tmp:
     tool = [sys.executable, sdk / "furydisk.py"]
     subprocess.run(tool + ["create-hd", blank, "--label", "FURYDESK-012"], check=True)
     subprocess.run(tool + ["add", blank, "BOOT.EXE", "FuryDesk.exe", hd], check=True)
+    prefs = Path(tmp) / "prefs.f256"
+    subprocess.run(tool + ["add", blank, "BOOT.EXE", "FuryDesk.exe", prefs], check=True)
+    symbols = furyasm.assemble(sdk.parent / "firmware/boot.asm")[1]
+    subprocess.run([sys.argv[1], "--prefs", prefs, str(symbols["MOUNT_GEN"])], check=True)
+    with prefs.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        rows = furyfs2.tree(data)
+        assert set(rows) == {"BOOT.EXE", "DESK.CFG"} and rows["DESK.CFG"]["bytes"] == 2048
     with hd.open("r+b") as f, mmap.mmap(f.fileno(), 0) as data:
         directory_fixture(data, True)
     floppy = Path(tmp) / "work.f32"

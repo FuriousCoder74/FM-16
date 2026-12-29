@@ -232,11 +232,12 @@ monitor uses low DRAM as a command buffer after exit.
 | Trap | Inputs and results |
 |---|---|
 | INT 0 | Print a NUL-terminated PRAM or ROM string at R10:R11, LF for newline. R12:R13 must address 0xF20000. Uses DMA 0, advances R8:R9 and R10:R11, treats R0–R7 as scratch |
-| INT 1 | Exit on Core 0. Stops only the calling worker on Core 1 |
+| INT 1 | Exit on Core 0 to READY or reload the calling desktop after an INT 5 launch. Stops only the calling worker on Core 1 |
 | INT 2 | R0 hardware vector, R2:R3 even PRAM handler address. Zero removes the handler. Returns R0=0 on success or 1 for an invalid request. Preserves R1–R13 |
 | INT 3 | File operations below, Core 0 |
 | INT 4 | Hardware helpers below, Core 0 |
-| INT 5–239 | Unsupported, returns R0=0xFFFF |
+| INT 5 | [Launch and return v1](FuryDesk_Plan.md#int-5-version-1), Core 0. Probe with R0=0xFDE5 and R1=0 from a named root BOOT.EXE. R0=0xD610–0xD614 identifies the system drive. Earlier ROMs return 0xFFFF |
+| INT 6–239 | Unsupported, returns R0=0xFFFF |
 
 INT 2 installs independently for each core. Enable the corresponding MASK bit
 and execute EI after registration. Hardware vector 14 is reserved for fatal

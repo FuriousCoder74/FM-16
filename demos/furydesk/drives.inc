@@ -57,6 +57,15 @@ jnz changed
 ld r4,[r6],presence
 cmp r0,r4
 jz compared
+; Invalidate any stale Prefs feedback when system access changes.
+push r5
+ld r5,[r10],pref_source
+cmp r6,r5
+jnz access_changed
+ldi r5,0
+st r5,[r10],pref_status
+access_changed:
+pop r5
 ; Only the write-protect switch changed. Refresh the ROM descriptor
 ; without resetting this medium's open folders, clipboard or terminals.
 xor r4,r0
@@ -70,6 +79,15 @@ ldi r4,1
 st r4,[r10],rescan
 jmp compared
 changed:
+push r5
+ld r5,[r10],pref_source
+cmp r6,r5
+jnz change_view
+ldi r5,0
+st r5,[r10],pref_source
+st r5,[r10],pref_status
+change_view:
+pop r5
 st r0,[r6],presence
 st r1,[r6],gen_lo
 st r2,[r6],gen_hi

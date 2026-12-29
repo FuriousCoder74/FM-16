@@ -69,7 +69,7 @@ The compiler test is enabled when Clang can emit MSP430 LLVM IR. See [FuryCC](do
 
 After building, choose **Disk → Mount FuryDisk…** (⌘O) and select a `.f32` image from `build/`. The Disk menu shows the mounted filename. For saves, first copy the image outside `build/`, then mount that copy with **Allow guest writes to this image** enabled. Press **⌘R** to boot and **⌘E** to unmount.
 
-**[FuryDesk](demos/furydesk/README.md)** boots from `build/FuryDesk.f32`. Use the current emulator and `build/furyos.bin` for confirmed writes. Earlier FuryOS 2.1 ROMs keep FuryDesk read-only. Open **Terminal** and type `TYPE GUIDE.TXT` for the on-disk guide. Use `build/FuryDesk.exe` as the root `BOOT.EXE` on a new HD to keep the internal drive free. The [FuryDesk launch preview](demos/furydesk/README.md#build-the-preview) has a separate ROM and optional Mac target. The release app always uses the standard ROM.
+**[FuryDesk](demos/furydesk/README.md)** boots from `build/FuryDesk.f32`. Use the current emulator and `build/furyos.bin` for confirmed writes. Earlier FuryOS 2.1 ROMs keep FuryDesk read-only. Open **Terminal** and type `TYPE GUIDE.TXT` for the on-disk guide. Use `build/FuryDesk.exe` as the root `BOOT.EXE` on a new HD to keep the internal drive free. The bundled ROM supports [direct launch and return](demos/furydesk/README.md#launch-a-program). Press F4 to save desktop preferences on a writable system disk.
 
 **[Splashdown](docs/Splashdown.md)** runs the original text adventure on Gemini-16. Boot a writable copy of `build/Splashdown.f32`. The title includes the illustrated manual. Use `SAVE` and `RESTORE` for four game slots.
 

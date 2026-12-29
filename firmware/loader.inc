@@ -437,7 +437,7 @@ st r0,[r12],TOKEN-MODEL
 st r0,[r12],CHANNEL-MODEL
 ldi r2,session
 ldi r3,19
-call startup_commit
+call handoff_commit
 ldi r4,0x4616
 st r4,[r2]
 ld r4,[r2],volume

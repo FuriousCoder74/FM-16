@@ -11,11 +11,6 @@
 using namespace fm;
 #include "Sampler.h"
 #include "FuryLink.h"
-#ifdef FM16_LAUNCH_PREVIEW
-static NSString *const appName = @"FM-16 Preview";
-#else
-static NSString *const appName = @"FM-16";
-#endif
 static constexpr Word firstFunctionKey = 314;
 static NSString *resource(NSString *name) {
     return [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:name];
@@ -582,9 +577,9 @@ static NSString *resource(NSString *name) {
     mountedDisk.toolTip = path;
     mountedDisk.hidden = path == nil;
     window.title =
-        path ? [NSString stringWithFormat:@"%@   •   %@%@", appName, path.lastPathComponent,
+        path ? [NSString stringWithFormat:@"FM-16   •   %@%@", path.lastPathComponent,
                                           screen->machine->disk.writable ? @"" : @" (read-only)"]
-             : appName;
+             : @"FM-16";
     if (outputUnavailable)
         window.title = [window.title stringByAppendingString:@"   •   AUDIO OUTPUT UNAVAILABLE"];
     for(int i=0;i<4;i++) if(cameraCapture[i])
@@ -917,7 +912,7 @@ static NSString *resource(NSString *name) {
                    [NSProcessInfo.processInfo.arguments containsObject:@"--defaults"];
     try {
         if (!base) throw std::runtime_error("Application Support is unavailable.");
-        setupPath = std::filesystem::path(base.fileSystemRepresentation)/appName.fileSystemRepresentation/"setup.txt";
+        setupPath = std::filesystem::path(base.fileSystemRepresentation)/"FM-16"/"setup.txt";
         if (!defaultsOnly) setup = Setup::load(setupPath, {});
         bootOrder = setup.boot;
         outputMode = Word(setup.filter);

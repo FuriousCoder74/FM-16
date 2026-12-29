@@ -8,7 +8,7 @@ fatal: halt
 boot:
 ldi r12,0
 ldi r13,242
-call chime
+call handoff_reset
 ; Remember a Shift override even if released before the count ends.
 ldi r0,481
 st r0,[r12],KEY_INDEX-MODEL
@@ -155,7 +155,7 @@ absent:
 ldi r10,nodisk&65535
 call print
 ready:
-ldi r10,prompt&65535
+call handoff_clear
 call print
 ldi r11,0
 loop:
@@ -544,6 +544,7 @@ invalid: .string "DISK ERROR OR UNSUPPORTED BOOT IMAGE."
 .include "autoboot.inc"
 .org 0xf02c80
 .include "management.inc"
+.include "handoff.inc"
 .org 0xf03800
 .include "assets.inc"
 .org 0xf05e00

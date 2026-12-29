@@ -618,8 +618,11 @@ static int guardChecks(const char *full) {
 }
 
 #include "furydesk_launch.inc"
+#include "furydesk_prefs.inc"
 
 int main(int argc, char **argv) {
+    if (argc == 4 && std::string(argv[1]) == "--prefs")
+        return preferenceChecks(argv[2], std::stoul(argv[3]));
     if (argc == 5 && std::string(argv[1]) == "--launch")
         return launchChecks(argv[2], argv[3], std::stoul(argv[4]));
     if (argc == 3 && std::string(argv[1]) == "--guard")

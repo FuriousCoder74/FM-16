@@ -1,5 +1,5 @@
 ; R8:R9 appends Prism commands above the five folder views in bank 16.
-.equ commands,0x5800
+.equ commands,0x6800
 .equ scanlines,0x2000
 .equ palette_data,0x1000
 
@@ -456,6 +456,9 @@ ret
 ; 2-pixel edges exclude each other's corners. XOR twice restores even an
 ; obscured glyph exactly. The same mask supplies up to 1280 pixels per edge.
 draw_preview:
+ld r0,[r10],prefs_open
+test r0,r0
+jnz draw_prefs
 call draw_actions
 ld r0,[r10],tracking
 test r0,r0
@@ -595,11 +598,22 @@ ld r4,[r10],page_bank
 st r4,[r12],BACK_H-MODEL
 ld r3,[r10],unpainted
 cmp r3,r2
-jnz flip_frame
-; Only the first frame needs a palette upload.
+jz upload_palette
+ld r3,[r10],prefs_open
+test r3,r3
+jz flip_frame
+upload_palette:
 ldi r6,65
 st r6,[r12],PAL-MODEL
+ld r3,[r10],pref_theme
+test r3,r3
 ldi r6,palette_data+65*2
+jz palette_ready
+dec r3
+ldi r6,0x5c00+65*2
+jz palette_ready
+ldi r6,0x5e00+65*2
+palette_ready:
 ldi r7,16
 ldi r3,256-65
 load_color:

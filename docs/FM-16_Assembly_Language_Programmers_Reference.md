@@ -1136,11 +1136,12 @@ all active buffers before giving a worker a new task.
 | Instruction | Interface |
 |:------------|:--------------------------------------------------|
 | `INT 0` | Print a NUL-terminated PRAM or ROM string at R10:R11. R12:R13 = F20000. Keep cursor R8:R9. R0–R7 are scratch |
-| `INT 1` | Return Core 0 to the monitor. On Core 1 stop the worker |
+| `INT 1` | Return Core 0 to the monitor or reload the desktop after an INT 5 launch. On Core 1 stop the worker |
 | `INT 2` | Install a per-core interrupt callback, preserving R1–R13 |
 | `INT 3` | Core 0 file operation selected by R0 |
 | `INT 4` | Core 0 hardware function selected by R0 |
-| `INT 5` through `INT 239` | Unsupported, R0 returns FFFF |
+| `INT 5` | [Single-tasking launch and return](FuryDesk_Plan.md#int-5-version-1) on Core 0. Probe first. Earlier ROMs return FFFF |
+| `INT 6` through `INT 239` | Unsupported, R0 returns FFFF |
 
 INT 3 and INT 4 preserve R3–R13. R0 returns 0 on success or 1 for
 failure. INT 3 can also return 2 for busy. Check only the low status

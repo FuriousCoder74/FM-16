@@ -1,4 +1,4 @@
-; FuryDesk 0.6. R10:R11 = state in low DRAM, R12:R13 = system registers.
+; FuryDesk 0.7. R10:R11 = state in low DRAM, R12:R13 = system registers.
 ; The loader sets SP to 13F000, clear of the ROM session and IRQ vectors.
 .equ open_count,0      ; stacking order is independent of the window records
 .equ active,2          ; physical descriptor address, independent of icon order
@@ -76,6 +76,7 @@ call init_files
 call probe_launch
 call init_terms
 call init_views
+call init_prefs
 update:
 call watch_media
 ld r0,[r10],rescan
@@ -91,6 +92,12 @@ ld r0,[r10],rescan
 test r0,r0
 jnz update
 idle:
+ld r0,[r10],prefs_open
+ldi r1,2
+cmp r0,r1
+jz save_prefs
+test r0,r0
+jnz wait_input
 ld r0,[r10],action_state
 ldi r1,checking
 cmp r0,r1
@@ -158,6 +165,9 @@ test r0,r0
 jl keys_loop
 ldi r1,0
 st r1,[r10],last_click
+ld r1,[r10],prefs_open
+test r1,r1
+jnz prefs_key
 ld r1,[r10],action_state
 test r1,r1
 jnz action_key
@@ -266,6 +276,9 @@ ld r0,[r10],term_job
 test r0,r0
 jnz update
 call clear_warning_bar
+ld r0,[r10],prefs_open
+test r0,r0
+jnz prefs_click
 ld r0,[r10],action_state
 test r0,r0
 jnz action_click
@@ -300,6 +313,9 @@ jl new_terminal
 ldi r0,494
 cmp r2,r0
 jl quit
+ldi r0,555
+cmp r2,r0
+jl open_prefs
 jmp update
 
 desktop_click:
@@ -386,6 +402,7 @@ int 1
 .include "term_io.inc"
 .include "file_paths.inc"
 .include "launch.inc"
+.include "prefs.inc"
 .include "file_service.inc"
 .include "file_input.inc"
 .include "file_draw.inc"

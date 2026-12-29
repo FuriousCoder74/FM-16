@@ -1,4 +1,4 @@
-; Preview-only INT 5. The state machine lives between the monitor's cue
+; Versioned INT 5 application launch. The state machine lives between the monitor's cue
 ; workspace and stack, outside all executable preload regions. Offsets
 ; relative to session. A record is the first 24 bytes of a directory row.
 .equ phase,0xfe40-0xfd00

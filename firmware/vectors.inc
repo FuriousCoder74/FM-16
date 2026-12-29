@@ -16,7 +16,7 @@
 .word irq15&65535,240
 .word console&65535,240,os_exit&65535,240,install_irq&65535,240
 ; Unassigned software traps return an unsupported-service result.
-.word file_service&65535,240,device_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240
+.word file_service&65535,240,device_service&65535,240,handoff&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240
 .word unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240
 .word unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240
 .word unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240,unknown_service&65535,240

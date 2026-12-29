@@ -4,7 +4,7 @@ The current prototype boots FuryOS and runs native software on both Gemini cores
 
 ## Next steps
 
-- Review the [FuryDesk 0.6 launch preview](demos/furydesk/README.md#launch-a-program) separately from the release ROM. Next up in the [FuryDesk plan](docs/FuryDesk_Plan.md) is guest preference storage for 0.7.
+- [FuryDesk 0.7](demos/furydesk/README.md) includes direct launch and desktop preferences. The next [milestone](docs/FuryDesk_Plan.md) is the 0.8 widget toolkit and SDK.
 - Compare deterministic guest replays on Apple Silicon, Linux and Windows. Document verified toolchains and host differences.
 - Test controller input and sampler recording on physical devices.
 - Verify app bundles on a second Mac before signing and notarization.

@@ -2,7 +2,7 @@
 // last commit. The child reports its BOOT:/ marker in unused high DRAM.
 static int launchChecks(std::filesystem::path root, const char *hd, Addr commit) {
     constexpr int host = 0x4f1e, panel = 0x4f00, phase = 0x3fe40, marker = 0x3c000;
-    auto preview = file((root / "furyos.bin").string());
+    auto rom = file("furyos.bin");
     auto floppy = file((root / "child.f32").string());
     auto keys = [](Machine &m, const std::string &s) {
         for (unsigned char ch : s)
@@ -37,11 +37,14 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
         }
         return false;
     };
-    // Exercise the real stock fallback, including deliberate Quit and manual RUN.
+    // Exercise the unsupported-service fallback, including deliberate Quit and manual RUN.
     {
         Machine m;
-        m.load(file("furyos.bin"));
+        m.load(file((root / "legacy.bin").string()));
         CHECK(m.mount(floppy, false) && desktop(m) && !state(m, host));
+        press(m, 317);
+        CHECK(waitFor(m, true) && send(m, "2S") && !m.disk.dirty);
+        CHECK(send(m, "\r") && state(m, 0x5342) == 1);
         CHECK(send(m, "T") && send(m, "RUN CHILD.EXE\r") && state(m, panel) == 4);
         CHECK(send(m, "\r") && !state(m, panel));
         CHECK(send(m, "RUN CHILD.EXE\r"));
@@ -54,7 +57,7 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
         CHECK(waitFor(m, false));
     }
     Machine base;
-    base.load(preview);
+    base.load(rom);
     CHECK(base.mount(floppy, false) && desktop(base) && state(base, host) == 1);
     CHECK(send(base, "\r"));
     click(base, 193, 140);
@@ -171,7 +174,7 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
     }
     std::cout << "Stock fallback, folder launch, v1 child, trap guards and repeat passed\n";
     Machine system;
-    system.load(preview);
+    system.load(rom);
     system.installCard(1, Machine::FuryDrive);
     system.drives[1].model = 2;
     CHECK(system.mountDrive(1, hd, false));
@@ -203,7 +206,7 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
         CHECK(state(m, phase) == 1);
         // Reset during transfer cannot resume the previous child.
         Machine reset;
-        reset.load(preview);
+        reset.load(rom);
         std::copy_n(&m.mem[RAM + phase], 88, &reset.mem[RAM + phase]);
         CHECK(waitFor(reset, false) && !state(reset, phase));
         CHECK(advance(m, [&](const CPU &c) { return c.pc == commit; }));
@@ -247,7 +250,7 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
             press(m, paint ? 27 : 325);
             CHECK(desktop(m) && state(m, host) == 3);
         }
-        std::cout << name << " preview passed\n";
+        std::cout << name << " launch passed\n";
     }
     return 0;
 }
