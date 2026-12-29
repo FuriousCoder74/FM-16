@@ -1,5 +1,5 @@
 name: Windows
-on: [push, pull_request, merge_group, workflow_dispatch]
+on: [pull_request, merge_group, workflow_dispatch]
 concurrency:
   group: windows-${{ github.ref }}
   cancel-in-progress: true
