@@ -60,7 +60,7 @@ function validate(p){
     const {image:i,sprite:s,map:m,audio:a}=p;
     if(p.version!==1||!array(p.colors,256,65535)||!Array.isArray(p.locks)||p.locks.length>256||
        !p.locks.every(x=>int(x,0,255))||!int(i.width,1,76800)||!int(i.height,1,76800)||
-       i.width*i.height>76800||!array(i.pixels,i.width*i.height)||!array(p.lut,65536)||
+       (i.width*i.height>76800&&(i.width>640||i.height>400))||!array(i.pixels,i.width*i.height)||!array(p.lut,65536)||
        ![8,16,32,64].includes(s.size)||!Array.isArray(s.frames)||!int(s.frames.length,1,64)||
        !s.frames.every(f=>array(f,s.size*s.size))||!int(s.key,0,255)||!int(s.fps,1,60)||
        !int(s.hotX,0,s.size-1)||!int(s.hotY,0,s.size-1)||!int(s.priority,0,15)||
@@ -494,7 +494,7 @@ function paintPage(){
         canvas('art')+'<p>Drag to draw. Right-click to sample. Use Palette to import a picture or adjust colors.</p>'+
         row(btn('raw','Export .img'),btn('colors','Export .pal')))+
         card('FuryOS',row(btn('paintOpen','Import disk…'),btn('paintSave','New boot disk…','primary'))+
-        '<p>Transfer a 320 × 200 canvas and its shared palette.</p>'+
+        '<p>Transfer a canvas up to 640 × 400 and its shared palette.</p>'+
         check('suite','Include Studio frames, map and LUT',false)+
         '<p>Studio uses four 16 × 16 frames as tiles and the top left 12 × 12 of Layer 1. Import replaces those tools.</p>'),
         card('Ink  /  '+pen+'  ·  '+hex(project.colors[pen]),swatches()));
@@ -505,8 +505,8 @@ function paintPage(){
     bind('raw',()=>output('image',im,'CANVAS.IMG'));
     bind('colors',()=>output('palette',{colors:project.colors},'ART.PAL'));
     bind('paintSave',()=>{
-        if(w!==320||h!==200)throw Error('The native canvas must be 320 × 200.');
-        const data={pixels:p,colors:project.colors};
+        if(w>640||h>400)throw Error('The native canvas can be up to 640 × 400.');
+        const data={width:w,height:h,pixels:p,colors:project.colors};
         if($('suite').checked){
             const {sprite,map,lut}=project;
             if(sprite.size!==16||sprite.frames.length!==4)throw Error('Use exactly four 16 × 16 sprite frames.');
