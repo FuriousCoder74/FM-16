@@ -1,4 +1,4 @@
-#include "boot_order.hpp"
+#include "setup.hpp"
 #include <iostream>
 using namespace fm;
 
@@ -43,6 +43,39 @@ int main(int argc, char **argv) {
         }
         return prompt(m, expected);
     };
+
+    // Insert once, discard the host machine, then boot with only persisted
+    // settings and the original image. No explicit Remember action.
+    auto preferences = root/"setup.txt";
+    {
+        Machine m;
+        m.installCard(1, Machine::FuryDrive);
+        m.drives[1].model = 2;
+        CHECK(m.mountDrive(1, root/"two", true));
+        Setup setup;
+        setup.boot = BootOrder::parse("internal,link2");
+        setup.saveAttachment(preferences, m, 1);
+    }
+    {
+        auto setup = Setup::load(preferences, {});
+        Machine cold;
+        cold.load(rom);
+        CHECK(setup.restoreDesktop(cold).empty());
+        CHECK(cold.drives[1].type == 2 && !cold.drives[1].writable);
+        setup.boot.apply(cold);
+        CHECK(prompt(cold, 102));
+        CHECK(cold.ejectDrive(1));
+        setup.saveAttachment(preferences, cold, 1);
+    }
+    {
+        auto setup = Setup::load(preferences, {});
+        Machine empty;
+        empty.load(rom);
+        CHECK(setup.restoreDesktop(empty).empty());
+        CHECK(empty.drives[1].model == 2 && !empty.drives[1].type);
+        setup.boot.apply(empty);
+        CHECK(prompt(empty, 0));
+    }
 
     BootOrder order;
     order.toggle(2);

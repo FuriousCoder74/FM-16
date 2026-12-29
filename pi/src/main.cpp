@@ -721,7 +721,7 @@ void App::open(Screen s) {
             menu.items.push_back(label);
         }
         menu.footer = "left right device   r insert/eject   enter startup hd";
-        menu.message = "enter remembers read only - w remembers writable";
+        menu.message = "hd saved on insert - enter toggle - w allow writes";
         break;
     case Screen::Bluetooth: {
         auto st = bluetooth.status();
@@ -836,6 +836,7 @@ void App::menuKey(int code) {
             auto &d=machine->drives[k];
             if (machine->cards[k].id==Machine::FuryDrive) {
                 bool writable=settings.flag("furydrive_writes",false);
+                auto before=d.type;
                 if (d.type) {
                     if (!machine->ejectDrive(k)) say("busy or flush failed");
                     else if (usb.port==k && !usb.release()) say("usb unmount failed");
@@ -846,6 +847,14 @@ void App::menuKey(int code) {
                     auto name="LINK"+std::to_string(k+1)+(d.model==2 ? ".F256" : ".F32");
                     auto path=std::filesystem::path(homeDir)/name;
                     if (!machine->mountDrive(k,path,writable)) say("check FM16/"+name);
+                }
+                if (!defaultsOnly && before!=d.type) {
+                    try {
+                        setup.saveAttachment(settingsFile,*machine,k);
+                    } catch (const std::exception &e) {
+                        log("hd attachment: %s",e.what());
+                        say("startup hd unchanged - check image and fm16.txt");
+                    }
                 }
             } else machine->lineState(k,!machine->cards[k].offline);
             int keep = menu.selected;

@@ -22,6 +22,9 @@ struct Setup {
 
     void capture(const Machine &m);
     void install(Machine &m) const;
+    // Only after a successful host insert, creation or eject. Guest eject,
+    // reset, shutdown and snapshot restore must not edit the binding.
+    void saveAttachment(const std::filesystem::path &file, Machine &m, int k);
     void remember(Machine &m, int k, bool writable);
     bool matches(Machine &m, int k) const;
     // Mount only on a fresh machine, never on reset or snapshot restore.

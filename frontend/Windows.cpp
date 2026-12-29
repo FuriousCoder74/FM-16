@@ -165,6 +165,15 @@ void addHardwareMenu(HMENU bar) {
     AppendMenuW(bar, MF_POPUP, UINT_PTR(hardware), L"&Hardware");
 }
 
+void saveAttachment(int port) {
+    if (defaultsOnly || setupFile.empty()) return;
+    try {
+        setup.saveAttachment(setupFile,*machine,port);
+    } catch (const std::exception &e) {
+        MessageBoxA(nullptr,e.what(),"HD startup settings unchanged",MB_ICONERROR);
+    }
+}
+
 void hardwareCommand(int index) {
     int port = index / commandsPerPort;
     Word action = Word(index % commandsPerPort);
@@ -181,6 +190,7 @@ void hardwareCommand(int index) {
         } catch (const std::exception &e) { setupError(e); }
     } else if (action==ejectDrive) {
         if (!machine->ejectDrive(port)) MessageBoxW(nullptr,L"Drive empty, busy or flush failed.",L"FuryDrive",MB_ICONERROR);
+        else saveAttachment(port);
     } else if (d.type) {
         MessageBoxW(nullptr,L"Eject the mounted image first.",L"FuryDrive",MB_ICONINFORMATION);
     } else if (action==insertDrive || action==writeDrive) {
@@ -192,8 +202,14 @@ void hardwareCommand(int index) {
         dialog.Flags=OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
         dialog.lpstrFilter=d.model==2 ? L"HD-256\0*.f256\0" : L"F32\0*.f32\0";
         std::error_code ec;
-        if (GetOpenFileNameW(&dialog) && ((!mounted.empty() && fs::equivalent(mounted,name,ec)) || !machine->mountDrive(port,fs::path(name),action==writeDrive)))
-            MessageBoxW(nullptr,L"Check image size, access and existing mounts.",L"FuryDrive",MB_ICONERROR);
+        if (d.model==2 && !defaultsOnly)
+            dialog.lpstrTitle=L"Attach HD (reopens read-only unless future writes are approved)";
+        if (GetOpenFileNameW(&dialog)) {
+            if ((!mounted.empty() && fs::equivalent(mounted,name,ec)) ||
+                !machine->mountDrive(port,fs::path(name),action==writeDrive))
+                MessageBoxW(nullptr,L"Check image size, access and existing mounts.",L"FuryDrive",MB_ICONERROR);
+            else saveAttachment(port);
+        }
     } else if (action == toggleLine)
         machine->lineState(port, !machine->cards[port].offline);
     else if (action != deviceAt(port)) {

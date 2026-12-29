@@ -114,9 +114,11 @@ or Right to try it first. The numbered order survives power cycles. Choose **Res
 to bypass the order. A library selection launches the chosen disk once
 without changing that order. See [the bootable HD example](../docs/FuryOS.md#make-a-bootable-hd).
 
-In **FuryLink Hardware**, press **R** to insert an HD, then **Enter**
-to remember it read-only. Press **Enter** on a saved slot to forget it.
-**W** asks for separate write approval for a writable mount. Existing
+In **FuryLink Hardware**, press **R** to insert an HD. It stays attached
+across restarts and reconnects read-only on the next cold boot by default.
+Press **R** again to eject and clear the saved attachment. **Enter** toggles
+whether to reconnect it without ejecting. **W** asks for separate write
+approval for a writable mount. Existing
 `furydrive_writes`, slot filenames and USB selection still apply. A
 missing HD or unverifiable file identity leaves the slot empty.
 The `fm16_setup` line in `FM16/fm16.txt` stores slots, bindings, order,

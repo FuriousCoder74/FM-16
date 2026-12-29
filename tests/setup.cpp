@@ -17,7 +17,9 @@ int main(int argc, char **argv) {
         m.installCard(k,Machine::FuryDrive);
         m.drives[k].model=2;
         CHECK(m.mountDrive(k,k ? second : first,true));
-        setup.remember(m,k,k==1);
+        setup.saveAttachment(file,m,k);
+        CHECK(setup.slots[k].image && !setup.slots[k].image->writable);
+        if (k==1) setup.remember(m,k,true);
     }
     m.installSampler(2);
     m.installCard(3,Machine::Camera);
@@ -46,6 +48,37 @@ int main(int argc, char **argv) {
         loaded.filter=2;
         loaded.save(file);
         CHECK(Setup::load(root/"setup.txt.setup.bak",{}).filter==3);
+    }
+    {
+        auto changed=setup;
+        Machine other;
+        CHECK(changed.restoreDesktop(other).empty());
+        CHECK(other.ejectDrive(0));
+        // A failed host save keeps the previous binding. A guest eject
+        // or a generic preferences save also leaves it intact.
+        try { changed.saveAttachment(file/"blocked",other,0); CHECK(false); }
+        catch (const std::exception &) {}
+        changed.capture(other);
+        CHECK(changed.slots[0].image && Setup::load(file,{}).slots[0].image);
+        CHECK(other.ejectDrive(1));
+        CHECK(other.mountDrive(0,second,true));
+        CHECK(other.mountDrive(1,first,true));
+        changed.slots[0].image.reset(); // Explicit Forget.
+        changed.capture(other);
+        CHECK(!changed.slots[0].image);
+        auto swap=root/"swap.txt";
+        changed.saveAttachment(swap,other,1);
+        auto saved=Setup::load(swap,{});
+        CHECK(!saved.slots[0].image && saved.slots[1].image->path==first);
+        CHECK(!saved.slots[1].image->writable); // New file cannot inherit write access.
+        CHECK(other.ejectDrive(1));
+        other.installCard(1,Machine::Printer);
+        changed.capture(other);
+        CHECK(!changed.slots[1].image);
+        other.installCard(2,Machine::FuryDrive);
+        CHECK(other.mountDrive(2,std::vector<Byte>(33554432),false));
+        changed.saveAttachment(root/"removable",other,2);
+        CHECK(!fs::exists(root/"removable"));
     }
     CHECK(m.ejectDrive(0) && m.ejectDrive(1));
     fs::rename(first,root/"moved");

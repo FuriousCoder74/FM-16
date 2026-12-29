@@ -4,9 +4,9 @@
 
 ## What a user should be able to do
 
-Install an HD-256 in FuryLink 2, attach a working system image, enable **Remember at startup**, and set the boot order to **Internal → Link 2 → READY**. Quit the emulator. On the next launch the machine restores its hardware and starts the HD's root `BOOT.EXE`. Mount a game disk and restart to play it. Eject the game and restart to return to the HD. Hold Shift during startup to reach the monitor with the drives still available.
+Install an HD-256 in FuryLink 2, attach a working system image and set the boot order to **Internal → Link 2 → READY**. Quit the emulator. On the next launch the machine restores its hardware and starts the HD's root `BOOT.EXE`. Mount a game disk and restart to play it. Eject the game and restart to return to the HD. Hold Shift during startup to reach the monitor with the drives still available.
 
-A new installation still starts at `READY.` with no media. No personal image becomes an automatic boot source merely because someone opened it once.
+A new installation still starts at `READY.` with no media. Attaching an HD saves the image in its slot. Only slots selected in startup order are boot candidates.
 
 ## Approved scope
 
@@ -60,12 +60,12 @@ Use one versioned setup model with platform-specific storage. The frontends own 
 | Setting | Proposed lifetime |
 |---|---|
 | Four slot assignments, card types, drive models, boot order and supported controls such as output filter and joystick mapping | Remember user changes across launches. Keep platform defaults for unspecified fields. |
-| HD image and read/write preference | Explicit opt-in per slot. Default read-only. Persist write access only for a separately approved working image. **Forget** clears the binding without deleting the file. |
+| HD image and read/write preference | Save each HD attachment automatically. Reconnect read-only by default. Persist write access only for a separately approved working image. **Forget** clears the binding without deleting the file. |
 | Internal or external removable F32 | Session-only unless deliberately designated as a startup disk. Preserve the Pi library's existing working-copy behavior. |
 | Camera, microphone, sampler and live connections | Remember the chosen card where supported. Leave live host capture and connections inactive until explicitly reconnected. |
 | RAM, running program, open files, temporary F32 labels, working directory, `HOME:` and `SAVE:` assignments | Session state. Do not restore stale handles, aliases or device generations on a cold launch. |
 
-**Restart and eject.** A machine restart uses the currently attached media, including an empty slot after ejection. Preserve pending data or stop and report a flush failure. An app relaunch restores the saved setup. Explicit eject suppresses remount for this session. Show whether the image remains designated for the next launch and offer **Forget**. Guest eject never rewrites host preferences. A one-time replacement disk must not silently replace a saved startup image.
+**Restart and eject.** A machine restart uses the currently attached media, including an empty slot after ejection. Preserve pending data or stop and report a flush failure. An app relaunch restores the saved setup. Eject in the host menu clears the saved attachment after successful removal. **Forget** clears it while keeping the current mount. Guest eject never rewrites host preferences. Attaching another HD from the host replaces the saved image without transferring write approval.
 
 **Storage and recovery.** Use per-user application settings on macOS and Windows. On Pi extend the existing `FM16/fm16.txt` configuration and preserve unrelated keys, library startup, Bluetooth settings and save policies. Define precedence before shipping. An explicit one-time launch overrides the saved target, then saved configuration applies, then platform defaults. On Pi, `autoboot = library` opens the library and an explicitly named library disk takes priority for that launch.
 

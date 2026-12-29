@@ -221,6 +221,7 @@ void Setup::capture(const Machine &m) {
         int id = m.cards[k].id;
         if (id == Machine::FuryDrive && m.drives[k].model == 2) ++id;
         slots[k].card = id ? id : m.samplers[k].installed ? 2 : int(m.attached[k]);
+        if (slots[k].card != 9) slots[k].image.reset();
     }
 }
 
@@ -235,6 +236,25 @@ void Setup::install(Machine &m) const {
             if (id == 9) m.drives[k].model=2;
         }
     }
+}
+
+void Setup::saveAttachment(const fs::path &file, Machine &m, int k) {
+    auto &drive = m.drives[k];
+    if (m.cards[k].id != Machine::FuryDrive || drive.model != 2) return;
+
+    // Commit the new binding in memory only after the settings file is safe.
+    // A writable mount alone authorizes writes for the current session only.
+    Setup next = *this;
+    next.capture(m);
+    if (drive.type) {
+        const auto &saved = slots[k].image;
+        bool approved = saved && saved->writable && matches(m,k);
+        next.remember(m,k,approved);
+    } else {
+        next.slots[k].image.reset();
+    }
+    next.save(file);
+    *this = std::move(next);
 }
 
 void Setup::remember(Machine &m, int k, bool writable) {
@@ -269,7 +289,7 @@ std::string Setup::restoreDesktop(Machine &m) const {
     std::string errors;
     for (int k=0;k<4;++k)
         if (!restore(m,k)) errors += "FuryLink " + std::to_string(k+1) +
-            " left empty. Check the HD file and permissions, then insert and remember it again.\n";
+            " left empty. Check the HD file and permissions, then reinsert the image.\n";
     return errors;
 }
 

@@ -34,18 +34,26 @@ disk for those operations.
 
 ### Saved setup
 
-Card models, startup order and supported display and control settings
-are saved automatically. Under **Hardware → FuryLink**, insert an HD and
-choose **Remember HD at Startup** to mount it on the next app launch.
-Read-only is the default. To authorize future writes, mount a working
-copy writable and confirm write access separately. Eject leaves the slot
-empty until you insert media or relaunch. **Forget Startup HD** removes
-the binding and leaves the file alone. Inserting another image for one
-session does not replace the binding. Removable disks, live input, running
-programs, aliases and open handles are session state.
+Insert or create a FuryFS2 HD-256 image under **Hardware → FuryLink**.
+The emulator automatically saves that attachment alongside your card models,
+startup order and supported display and control settings. If you inserted an
+image in an earlier build without saving it, insert it once in this build.
+Enabling the slot in **Startup Order** is a separate step for booting from it.
+
+- Restart keeps the current HD and access mode. On relaunch the same image
+  reconnects read-only by default. To allow future writes, mount a writable
+  working copy and confirm write access under **Remember HD at Startup**.
+- Eject from the emulator's slot menu to disconnect the HD on this and
+  future launches. **Forget Startup HD** keeps it mounted for this session
+  and clears the saved attachment. Neither action deletes the file.
+- A guest `EJECT` leaves the slot empty across restarts until you insert
+  another image or relaunch the emulator. The guest cannot change saved
+  settings. A new host insertion replaces the slot's saved attachment.
+- Removable F32 disks, live input, running programs, aliases and open
+  handles are session state.
 
 If an HD is missing, inaccessible or fails the file identity, geometry or
-FuryFS2 serial check, the slot stays empty. Reinsert and remember the
+FuryFS2 serial check, the slot stays empty. Reinsert the
 intended image. Hold Option (Mac) or Alt (Windows) when opening the app,
 or pass `--defaults`, to skip saved settings and make temporary changes.
 Use **Hardware → Reset Saved Setup** for a clean next launch.
