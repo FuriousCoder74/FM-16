@@ -28,12 +28,22 @@ def directory_fixture(data, hd):
 
     def record(parent, index, name, flags=0):
         child = allocate()
-        size = block if flags & 1 else 7
+        payload = b"Welcome"
+        if hd and name == b"FILE17.TXT":
+            payload = b"".join(
+                f"Line {i:03}    testing the pager and scrollback.\r\n".encode() for i in range(150)
+            )
+        if hd and name == b"FILE16.TXT":
+            payload = b"X" * block
+        if name == b"FILE15.TXT":
+            payload = b"EXIT\r\nQ\x00RUN\x1b\xff"
+        size = block if flags & 1 else len(payload)
+        assert size <= block
         disk.RECORD.pack_into(data, offset(parent) + 32 * index, name, flags, 0, child, size)
         if flags & 1:
             disk.RECORD.pack_into(data, offset(child), b"..", 1, 0, parent, block)
         else:
-            data[offset(child) : offset(child) + 7] = b"Welcome"
+            data[offset(child) : offset(child) + size] = payload
         return child
 
     folder = record(2, 3, b"ILLUSTRATION", 1)
@@ -58,7 +68,10 @@ def directory_fixture(data, hd):
 
 
 image = Path("FuryDesk.f32").read_bytes()
-row = disk.tree(image)["BOOT.EXE"]
+root = disk.tree(image)
+guide = root["GUIDE.TXT"]
+assert disk.contents(image, guide["clusters"], guide["bytes"]).startswith(b"FuryDesk 0.6")
+row = root["BOOT.EXE"]
 exe = disk.contents(image, row["clusters"], row["bytes"])
 assert exe == Path("FuryDesk.exe").read_bytes()
 info = boot.inspect_exe(exe)
@@ -72,7 +85,28 @@ with TemporaryDirectory() as tmp:
     with hd.open("r+b") as f, mmap.mmap(f.fileno(), 0) as data:
         directory_fixture(data, True)
     floppy = Path(tmp) / "work.f32"
-    work = bytearray(image)
+    work = disk.build(exe, [], set())
     directory_fixture(work, False)
     floppy.write_bytes(work)
     subprocess.run([sys.argv[1], hd, blank, floppy], check=True)
+
+    result = Path(tmp) / "result.f32"
+    subprocess.run([sys.argv[1], "--files", blank, result], check=True)
+    internal = result.read_bytes()
+    rows = disk.tree(internal)
+    assert set(rows) == {"BOOT.EXE", "GUIDE.TXT", "TEST", "STUDIO"}, rows.keys()
+    payload = disk.contents(image, guide["clusters"], guide["bytes"])
+    with blank.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+        rows = furyfs2.tree(data)
+        assert set(rows) == {"TARGET", "TARGET/GUIDE.TXT", "GUIDE.TXT"}, rows.keys()
+        for name in ("TARGET/GUIDE.TXT", "GUIDE.TXT"):
+            assert furyfs2.contents(data, rows[name]) == payload
+
+    full = Path(tmp) / "full.f32"
+    filled = bytearray(image)
+    first = guide["clusters"][-1] + 1
+    size = (disk.CLUSTER_LIMIT - first) * disk.CLUSTER
+    disk.Entry("FILLER", 2, first, size).write(filled, bytes(size))
+    disk.tree(filled)
+    full.write_bytes(filled)
+    subprocess.run([sys.argv[1], "--guard", full], check=True)

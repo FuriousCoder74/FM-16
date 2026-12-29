@@ -55,7 +55,15 @@ add_custom_command(OUTPUT Orbit.f32 COMMAND Python3::Interpreter
  SCORE.DAT=${CMAKE_CURRENT_SOURCE_DIR}/demos/score.asm
  DEPENDS sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py demos/orbit.asm demos/disk.asm demos/sky.asm demos/dusk.asm demos/score.asm VERBATIM)
 add_custom_target(orbit ALL DEPENDS Orbit.f32)
-guest(furyos firmware/boot.asm firmware/management.inc firmware/startup.inc firmware/autoboot.inc firmware/drive.inc firmware/storage.inc firmware/volumes.inc firmware/ramcheck.inc firmware/loader.inc firmware/exit.inc firmware/files.inc firmware/services.inc firmware/irq.inc firmware/vectors.inc firmware/chime.inc firmware/buzz.inc firmware/assets.inc)
+set(furyos_sources firmware/boot.asm firmware/management.inc firmware/startup.inc firmware/autoboot.inc firmware/drive.inc firmware/storage.inc firmware/volumes.inc firmware/ramcheck.inc firmware/loader.inc firmware/exit.inc firmware/files.inc firmware/services.inc firmware/irq.inc firmware/vectors.inc firmware/chime.inc firmware/buzz.inc firmware/assets.inc)
+guest(furyos ${furyos_sources})
+# The experimental ROM is never an input of a release target.
+add_custom_command(OUTPUT preview/furyos.bin
+ COMMAND ${CMAKE_COMMAND} -E make_directory preview
+ COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/firmware/preview.py preview/furyos.bin
+ DEPENDS firmware/preview.py firmware/handoff.inc ${furyos_sources} sdk/furyasm.py sdk/outputs.py spec/contract.py
+ VERBATIM)
+add_custom_target(launch_preview DEPENDS preview/furyos.bin)
 add_dependencies(checks furyos orbit)
 add_subdirectory(demos/clovertracker)
 add_subdirectory(demos/cloversampler)
@@ -76,14 +84,23 @@ add_custom_command(OUTPUT empty_disk.hpp
 add_custom_target(empty_disk_header DEPENDS empty_disk.hpp)
 if(APPLE)
  enable_language(OBJCXX)
- add_executable(FM-16 MACOSX_BUNDLE frontend/Mac.mm ${out}/furyos.bin frontend/FM-16.icns)
- add_dependencies(FM-16 empty_disk_header)
- set_source_files_properties(${out}/furyos.bin frontend/FM-16.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
- set_target_properties(FM-16 PROPERTIES OBJCXX_STANDARD 20 MACOSX_BUNDLE_GUI_IDENTIFIER com.furiosystems.fm16
+ function(mac_emulator target rom identifier)
+  add_executable(${target} MACOSX_BUNDLE ${ARGN} frontend/Mac.mm ${out}/${rom} frontend/FM-16.icns)
+  add_dependencies(${target} empty_disk_header)
+  set_source_files_properties(${out}/${rom} frontend/FM-16.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_target_properties(${target} PROPERTIES OBJCXX_STANDARD 20 MACOSX_BUNDLE_GUI_IDENTIFIER ${identifier}
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/frontend/Info.plist.in")
- target_compile_options(FM-16 PRIVATE -fobjc-arc)
- target_link_libraries(FM-16 PRIVATE debug_session "-framework CoreVideo" "-framework ImageIO" "-framework PDFKit" "-framework CoreMedia" "-framework AppKit" "-framework GameController" "-framework AVFoundation" "-framework UniformTypeIdentifiers")
+  target_compile_options(${target} PRIVATE -fobjc-arc)
+  target_link_libraries(${target} PRIVATE debug_session "-framework CoreVideo" "-framework ImageIO" "-framework PDFKit" "-framework CoreMedia" "-framework AppKit" "-framework GameController" "-framework AVFoundation" "-framework UniformTypeIdentifiers")
+ endfunction()
+ mac_emulator(FM-16 furyos.bin com.furiosystems.fm16)
  add_dependencies(FM-16 furyos)
+ option(FM16_LAUNCH_PREVIEW "Configure the separate FuryDesk launch preview app" OFF)
+ if(FM16_LAUNCH_PREVIEW)
+  mac_emulator(FM-16-Preview preview/furyos.bin com.furiosystems.fm16.preview EXCLUDE_FROM_ALL)
+  add_dependencies(FM-16-Preview launch_preview)
+  target_compile_definitions(FM-16-Preview PRIVATE FM16_LAUNCH_PREVIEW=1)
+ endif()
 endif()
 guest(interrupt tests/interrupt.asm)
 guest(media tests/media.asm)
@@ -183,15 +200,27 @@ add_custom_command(OUTPUT FuryDesk.f32 FuryDesk.exe
  COMMAND Python3::Interpreter ${furydesk_dir}/build.py ${out}
  DEPENDS ${furydesk_dir}/build.py ${furydesk_dir}/main.asm ${furydesk_dir}/drives.inc
  ${furydesk_dir}/directory.inc ${furydesk_dir}/browser.inc ${furydesk_dir}/folder_draw.inc
+ ${furydesk_dir}/terminal.inc ${furydesk_dir}/editor.inc ${furydesk_dir}/shell.inc
+ ${furydesk_dir}/term_io.inc ${furydesk_dir}/damage.inc ${furydesk_dir}/occlusion.inc ${furydesk_dir}/term_draw.inc ${furydesk_dir}/GUIDE.TXT
+ ${furydesk_dir}/launch.inc ${furydesk_dir}/file_paths.inc ${furydesk_dir}/file_service.inc ${furydesk_dir}/file_input.inc ${furydesk_dir}/file_draw.inc
  ${furydesk_dir}/render.inc ${furydesk_dir}/windows.inc ${furydesk_dir}/frames.inc ${furydesk_dir}/font.txt ${furydesk_dir}/coast.img
  ${furydesk_dir}/coast.pal sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py
  VERBATIM)
 add_custom_target(furydesk ALL DEPENDS FuryDesk.f32 FuryDesk.exe)
 add_executable(furydesk_checks tests/furydesk.cpp)
 target_link_libraries(furydesk_checks PRIVATE machine)
-add_dependencies(furydesk_checks furyos furydesk)
+add_dependencies(furydesk_checks furyos furydesk prism_paint clover_native orbit)
+add_test(NAME furydesk_launch COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_launch.py $<TARGET_FILE:furydesk_checks>)
 add_test(NAME furydesk_native COMMAND Python3::Interpreter
  ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk.py $<TARGET_FILE:furydesk_checks>)
+
+add_executable(furydesk_bench EXCLUDE_FROM_ALL tests/furydesk_bench.cpp)
+target_link_libraries(furydesk_bench PRIVATE machine)
+add_dependencies(furydesk_bench furyos furydesk)
+add_custom_target(furydesk_benchmark COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_bench.py $<TARGET_FILE:furydesk_bench>
+ DEPENDS furydesk_bench VERBATIM)
 
 add_executable(tidepool_checks tests/tidepool.cpp)
 target_link_libraries(tidepool_checks PRIVATE machine)

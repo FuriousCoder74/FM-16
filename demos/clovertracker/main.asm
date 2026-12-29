@@ -301,9 +301,14 @@ ldi r0,84
 cmp r8,r0
 jnz drain
 dispatch:
-ldi r0,326
+; Desktop F12 and the legacy exit key, as in CloverSampler.
+ldi r0,325
+cmp r8,r0
+jz exit_tracker
+inc r0
 cmp r8,r0
 jnz play_dispatch
+exit_tracker:
 int 1
 play_dispatch:
 call keypress

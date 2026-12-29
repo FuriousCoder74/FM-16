@@ -1,4 +1,4 @@
-; INT 3 selectors 13..18. The entire 528-byte v1 request, including the
+; INT 3 selectors 13..18. The entire 528-byte request, including the
 ; result array, must fit in bank 16. Only copy paths into private storage.
 .equ second_path,path_buf+128
 .equ cursor_page,226
@@ -12,6 +12,13 @@
 .equ resume_slot,248
 
 management:
+; Selector 19 advertises the highest supported mutation request version.
+ldi r1,19
+cmp r0,r1
+jnz management_block
+ldi r1,2
+jmp api_ok
+management_block:
 ldi r1,18
 cmp r1,r0
 jnc api_fail
@@ -26,7 +33,14 @@ test r2,r1
 jnz api_fail
 ld r4,[r2]
 cmp r4,r1
+jz management_flags
+inc r1
+cmp r4,r1
 jnz api_fail
+ldi r1,15
+cmp r0,r1
+jl api_fail
+management_flags:
 ld r4,[r2],2
 ldi r1,18
 cmp r0,r1
@@ -71,6 +85,8 @@ management_read:
 ldi r10,path_buf
 ldi r11,18
 call fs_mount
+ldi r4,4
+call check_binding
 ld r0,[r6],operation
 ldi r1,13
 cmp r0,r1
@@ -120,7 +136,33 @@ test r0,r0
 jz fs_mount
 ldi r0,2
 st r0,[r6],service
-jmp fs_mount
+call fs_mount
+ldi r4,10
+; V2 binds each path to the physical medium actually mounted. Check
+; the destination independently, before copy touches allocation state.
+; The I/O routines recheck that same generation on every transfer.
+check_binding:
+ld r2,[r6],buffer
+ldi r3,16
+ld r0,[r2]
+dec r0
+jz return
+add r2,r4
+ld r0,[r2]
+ld r1,[r6],device
+ldi r4,8
+shr r1,r4
+cmp r0,r1
+jnz api_fail
+ld r0,[r2],2
+ld r1,[r6],volume
+cmp r0,r1
+jnz api_fail
+ld r0,[r2],4
+ld r1,[r6],generation_hi
+cmp r0,r1
+jnz api_fail
+ret
 directory_flags:
 ld r0,[r6],service
 ldi r1,2

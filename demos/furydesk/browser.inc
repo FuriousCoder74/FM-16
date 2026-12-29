@@ -111,7 +111,7 @@ jmp clear_warning
 restore_key:
 ldi r1,335
 add r0,r1
-jmp global_key
+jmp file_shortcut
 
 refresh_view:
 ld r0,[r6],notice
@@ -144,8 +144,12 @@ jl parent_path
 ldi r0,54
 sub r8,r0
 cmp r2,r8
-jl update
-jmp toggle_view
+jge toggle_view
+ldi r0,94
+sub r8,r0
+cmp r2,r8
+jge new_terminal
+jmp update
 test_footer:
 ldi r0,22
 sub r9,r0
@@ -160,6 +164,14 @@ jl update
 ldi r0,145
 cmp r2,r0
 jl next_page
+ldi r0,86
+sub r8,r0
+cmp r2,r8
+jl update
+ldi r0,64
+add r8,r0
+cmp r2,r8
+jl open_tools
 jmp update
 test_grid:
 call cell_size
@@ -188,7 +200,7 @@ ldi r0,0
 st r0,[r6],too_long
 call selected_entry
 call click_item
-jnz repaint
+jnz start_file_drag
 open_item:
 ld r0,[r6],rows
 test r0,r0
@@ -198,8 +210,7 @@ ld r0,[r4],12
 ldi r1,1
 test r0,r1
 jnz enter_child
-st r1,[r6],details
-jmp repaint
+jmp launch_selection
 toggle_view:
 ld r0,[r6],details
 ldi r1,1
@@ -208,7 +219,7 @@ st r0,[r6],details
 clear_warning:
 ldi r0,0
 st r0,[r6],too_long
-jmp repaint
+jmp repaint_client
 
 ; Shared layout for hit testing and drawing.
 cell_size:

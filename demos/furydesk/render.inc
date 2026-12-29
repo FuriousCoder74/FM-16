@@ -1,5 +1,5 @@
 ; R8:R9 appends Prism commands above the five folder views in bank 16.
-.equ commands,0x5000
+.equ commands,0x5800
 .equ scanlines,0x2000
 .equ palette_data,0x1000
 
@@ -10,6 +10,10 @@
 .equ previous_count,10
 .equ previous_bounds,12
 .equ previous_menu,76
+.equ previous_warning,78
+.equ pending_client,80
+.equ text_bank,214
+.equ gpu_pending,232
 paint:
 ldi r8,commands
 ldi r9,16
@@ -22,7 +26,10 @@ ldi r6,page_b
 have_page:
 st r6,[r10],page_record
 ld r0,[r10],dirty
-ldi r1,1
+ldi r1,prompt_change
+cmp r0,r1
+jge mark_local
+ldi r1,scene_change
 cmp r0,r1
 jnz check_outline
 st r1,[r10],page_a+stale
@@ -40,10 +47,12 @@ st r0,[r6],old_outline+4
 check_scene:
 ld r0,[r6],stale
 test r0,r0
-jz draw_preview
+jz repair_client
 ldi r0,0
+st r0,[r6],pending_client
 st r0,[r6],stale
 ld r0,[r10],unpainted
+st r0,[r10],reference_frame
 test r0,r0
 jz repair
 dec r0
@@ -56,6 +65,20 @@ call restore
 jmp draw_icons
 
 repair:
+ld r0,[r10],open_count
+add r0,r0
+ldi r1,order
+add r0,r1
+st r0,[r10],cover_end
+ld r0,[r6],previous_warning
+test r0,r0
+jz repair_menu
+ldi r2,104
+ldi r3,1
+ldi r4,390
+ldi r5,17
+call restore
+repair_menu:
 ld r0,[r6],previous_menu
 test r0,r0
 jz repair_windows
@@ -63,7 +86,7 @@ ldi r2,232
 ldi r3,1
 ldi r4,184
 mov r5,r0
-call restore
+call exposed_backdrop
 repair_windows:
 ld r1,[r6],previous_count
 ldi r0,previous_bounds
@@ -79,7 +102,7 @@ ld r5,[r6],6
 ldi r0,4
 add r4,r0
 add r5,r0
-call restore
+call exposed_backdrop
 ldi r0,8
 add r6,r0
 pop r1
@@ -90,7 +113,7 @@ ldi r2,556
 ldi r3,shelf_top-4
 ldi r4,80
 ldi r5,shelf_gap*4+45
-call restore
+call exposed_backdrop
 
 draw_icons:
 ldi r6,icons
@@ -299,6 +322,12 @@ pop r6
 ret
 ; R6 points to a low DRAM string, R0 limits bytes. Advance R2.
 draw_text:
+ldi r5,16
+jmp glyph_bank
+draw_high_text:
+ldi r5,17
+glyph_bank:
+st r5,[r10],text_bank
 test r0,r0
 jz no_text
 push r6
@@ -306,13 +335,14 @@ push r7
 mov r7,r1
 mov r1,r0
 letter:
-ldi r5,16
+ld r5,[r10],text_bank
 mov r4,r6
 ldb r0,[r4]
 test r0,r0
 jz end_name
 ldi r4,32
 sub r0,r4
+jz blank_glyph
 ldi r4,95
 cmp r0,r4
 jnc printable
@@ -324,6 +354,7 @@ add r0,r7
 push r1
 call stamp
 pop r1
+blank_glyph:
 ldi r4,6
 add r2,r4
 inc r6
@@ -409,12 +440,23 @@ add r8,r0
 ; Keep space for the next command and terminator even on a full desktop.
 ldi r0,65536-24
 cmp r8,r0
-jc quit
+jnc emit_done
+; Four dense 80-column transcripts can span several command lists.
+; Submit each complete batch to the same back page, then flip only once.
+flush_batch:
+push r2
+push r3
+call submit_list
+pop r3
+pop r2
+ldi r8,commands
+emit_done:
 ret
 
 ; 2-pixel edges exclude each other's corners. XOR twice restores even an
 ; obscured glyph exactly. The same mask supplies up to 1280 pixels per edge.
 draw_preview:
+call draw_actions
 ld r0,[r10],tracking
 test r0,r0
 jz present
@@ -478,19 +520,25 @@ call destination
 ldi r0,6
 jmp emit
 
-present:
+; Wait only when reusing the VRAM list. After DMA has read our DRAM
+; buffer we can immediately start preparing the next batch.
+submit_list:
+ldi r0,commands
+cmp r8,r0
+jz emit_done
+call wait_gpu
 ldi r0,0
 st r0,[r8]
 ldi r1,2
 st r1,[r8],2
 ldi r2,commands-4
 sub r8,r2
-; DMA 2 uploads just this list into bank E. DMA 1 stays reserved for FuryOS.
+; DMA 2 uploads just this list into bank F. DMA 1 stays reserved for FuryOS.
 ldi r2,commands
 st r2,[r12],D2_SRC-MODEL
 st r9,[r12],D2_SRC_H-MODEL
 st r0,[r12],D2_DST-MODEL
-ldi r2,46
+ldi r2,47
 st r2,[r12],D2_DST_H-MODEL
 st r8,[r12],D2_LEN-MODEL
 st r0,[r12],D2_LEN_H-MODEL
@@ -505,19 +553,33 @@ ld r2,[r12],D2_STATUS-MODEL
 cmp r2,r1
 jnz quit
 st r0,[r12],LIST-MODEL
-ldi r2,14
+ldi r2,15
 st r2,[r12],LIST_H-MODEL
 ldi r2,1
 shr r8,r2
 st r8,[r12],WORDS-MODEL
 st r2,[r12],SUBMIT-MODEL
+st r2,[r10],gpu_pending
+ret
+
+wait_gpu:
+ld r2,[r10],gpu_pending
+test r2,r2
+jz emit_done
+ldi r1,2
 render_wait:
 ld r3,[r12],GPU-MODEL
 cmp r3,r2
 jz render_wait
 cmp r3,r1
 jnz quit
+ldi r0,0
+st r0,[r10],gpu_pending
+ret
 
+present:
+call submit_list
+call wait_gpu
 ; Do not flip in a scene built for a medium that changed during redraw.
 call watch_media
 ld r0,[r10],rescan

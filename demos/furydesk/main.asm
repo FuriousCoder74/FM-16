@@ -1,4 +1,4 @@
-; FuryDesk 0.3. R10:R11 = state in low DRAM, R12:R13 = system registers.
+; FuryDesk 0.6. R10:R11 = state in low DRAM, R12:R13 = system registers.
 ; The loader sets SP to 13F000, clear of the ROM session and IRQ vectors.
 .equ open_count,0      ; stacking order is independent of the window records
 .equ active,2          ; physical descriptor address, independent of icon order
@@ -72,6 +72,9 @@ st r0,[r12],ICON_Y-MODEL
 ld r0,[r12],BUTTONS-MODEL
 st r0,[r10],held
 
+call init_files
+call probe_launch
+call init_terms
 call init_views
 update:
 call watch_media
@@ -88,12 +91,29 @@ ld r0,[r10],rescan
 test r0,r0
 jnz update
 idle:
+ld r0,[r10],action_state
+ldi r1,checking
+cmp r0,r1
+jz check_request
+ldi r1,writing
+cmp r0,r1
+jz commit_request
+ld r0,[r10],term_job
+test r0,r0
+jz browser_idle
+call shell_step
+jmp input
+browser_idle:
 ld r0,[r10],job
 test r0,r0
 jz wait_input
 call directory_step
 jmp input
 wait_input:
+ld r0,[r10],action_state
+ldi r1,waiting_drop
+cmp r0,r1
+jz finish_drop
 ldi r0,1152
 st r0,[r12],ACK0-MODEL
 ld r0,[r12],KEYS-MODEL
@@ -115,8 +135,10 @@ jz keys_loop
 st r0,[r12],KEY_OVERFLOW-MODEL
 ldi r0,0
 st r0,[r10],escape_down
+st r0,[r10],repeat_key
 st r0,[r10],last_click
 st r0,[r10],menu_open
+st r0,[r10],action_state
 call cancel_capture
 discard:
 ld r0,[r12],KEY-MODEL
@@ -130,17 +152,15 @@ keys_loop:
 ld r0,[r12],KEY-MODEL
 test r0,r0
 jz pointer
-ldi r1,0x801b
-cmp r0,r1
-jnz key_press
-ldi r0,0
-st r0,[r10],escape_down
-jmp keys_loop
+jmp key_event
 key_press:
 test r0,r0
 jl keys_loop
 ldi r1,0
 st r1,[r10],last_click
+ld r1,[r10],action_state
+test r1,r1
+jnz action_key
 ldi r1,27
 cmp r0,r1
 jz escape
@@ -149,7 +169,7 @@ test r1,r1
 jnz keys_loop
 ld r1,[r10],menu_open
 test r1,r1
-jz browser_key
+jz dispatch_key
 ; Only the four menu accelerators and Escape are active in the menu.
 ldi r1,32
 not r1
@@ -178,6 +198,9 @@ jz next_drive
 ldi r1,32
 not r1
 and r0,r1
+ldi r1,84
+cmp r0,r1
+jz new_terminal
 ldi r1,70
 cmp r0,r1
 jz browse_drive
@@ -217,6 +240,13 @@ ld r0,[r10],open_count
 test r0,r0
 jz quit
 ld r6,[r10],order
+ldi r7,16
+ldi r0,terminals
+cmp r6,r0
+jl close_window
+ldi r0,folders
+cmp r6,r0
+jl terminal_escape
 jmp close_window
 
 pointer:
@@ -232,6 +262,13 @@ test r4,r4
 jnz drag_pointer
 cmp r0,r1
 jle update
+ld r0,[r10],term_job
+test r0,r0
+jnz update
+call clear_warning_bar
+ld r0,[r10],action_state
+test r0,r0
+jnz action_click
 ld r0,[r10],last_click
 st r0,[r10],prior_click
 ldi r0,0
@@ -254,9 +291,12 @@ jl about
 ldi r0,300
 cmp r2,r0
 jl show_menu
-ldi r0,380
+ldi r0,345
 cmp r2,r0
 jl browse_drive
+ldi r0,420
+cmp r2,r0
+jl new_terminal
 ldi r0,494
 cmp r2,r0
 jl quit
@@ -340,6 +380,18 @@ int 1
 .include "drives.inc"
 .include "directory.inc"
 .include "browser.inc"
+.include "terminal.inc"
+.include "editor.inc"
+.include "shell.inc"
+.include "term_io.inc"
+.include "file_paths.inc"
+.include "launch.inc"
+.include "file_service.inc"
+.include "file_input.inc"
+.include "file_draw.inc"
+.include "damage.inc"
+.include "occlusion.inc"
+.include "term_draw.inc"
 .include "windows.inc"
 .include "folder_draw.inc"
 .include "frames.inc"

@@ -14,6 +14,13 @@ dec r1
 push r1
 mov r6,r1
 add r6,r6
+ldi r0,order
+ld r1,[r10],reference_frame
+test r1,r1
+jnz set_cover
+add r0,r6
+set_cover:
+st r0,[r10],cover_end
 ldi r7,16
 ld r6,[r6],order
 ; Keep a copy of this page's actual painted bounds for its next repair.
@@ -21,12 +28,16 @@ call copy_bounds
 ldi r0,8
 add r4,r0
 push r4
+call frame_covered
+jnz frame_skipped
 call draw_frame
+frame_skipped:
 pop r4
 ldi r5,16
 pop r1
 jmp stack_loop
 stack_finished:
+call draw_warning
 ld r4,[r10],page_record
 ld r0,[r10],menu_open
 st r0,[r4],previous_menu
@@ -100,11 +111,21 @@ folder_mark:
 ldi r2,240
 call stamp
 ldi r2,253
+ldi r0,folders
+cmp r6,r0
+jge folder_menu_name
+call term_title_offset
+ldi r1,menu_term_0
+add r0,r1
+call stamp
+jmp menu_row_done
+folder_menu_name:
 ldi r0,pathname
 add r6,r0
 ldi r0,25
 ldi r1,glyph_32
 call draw_text
+menu_row_done:
 ldi r0,15
 add r3,r0
 pop r6
@@ -210,6 +231,14 @@ jz title_state
 ldi r0,about_front
 jmp title_state
 folder_title:
+ldi r0,folders
+cmp r6,r0
+jge volume_title
+call term_title_offset
+ldi r1,terminal_0_front
+add r0,r1
+jmp title_state
+volume_title:
 ; Use the mounted label when available. The path below always carries
 ; the physical ID, even when two labels are identical.
 push r6
@@ -298,19 +327,27 @@ ldi r1,20
 add r3,r1
 ldi r1,42
 sub r5,r1
-ldi r1,about_win
+ldi r1,folders
 cmp r6,r1
 ldi r0,paper_color
-jnz draw_client
+jge draw_client
+ldi r1,drive_win
+cmp r6,r1
+jz draw_client
 ldi r0,ink_color
 draw_client:
-call fill_area
+call exposed_area
+; Let Prism draw the frame and fill while we assemble the glyphs.
+call flush_batch
 ldi r0,drive_win
 cmp r6,r0
 jz drive_client
-ldi r0,about_win
+ldi r0,folders
 cmp r6,r0
-jnz folder_client
+jge folder_client
+ldi r0,terminals
+cmp r6,r0
+jge terminal_client
 ldi r4,266
 ldi r5,70
 call center_client
@@ -373,3 +410,25 @@ strip_tail:
 call crop
 pop r2
 ret
+
+; A capacity error occupies the menu strip until the next input.
+clear_warning_bar:
+ld r1,[r10],warning
+test r1,r1
+jz no_warning
+ldi r1,0
+st r1,[r10],warning
+inc r1
+st r1,[r10],dirty
+no_warning:
+ret
+draw_warning:
+ld r4,[r10],page_record
+ldi r5,16
+ld r0,[r10],warning
+st r0,[r4],previous_warning
+test r0,r0
+jz no_warning
+ldi r2,104
+ldi r3,1
+jmp stamp

@@ -39,6 +39,28 @@ jz show_mode
 ldi r0,view_list
 show_mode:
 call stamp
+ldi r0,96
+sub r2,r0
+ldi r0,terminal_here
+call stamp
+; Show the drive's live write-protect setting beside the path.
+ld r2,[r6],4
+ldi r0,172
+sub r2,r0
+ldi r3,23
+ld r4,[r6],device_ptr
+ldi r5,16
+ld r0,[r4],presence
+ldi r1,3
+cmp r0,r1
+ldi r0,access_ro
+jnz access_badge
+ld r1,[r4],probe_error
+test r1,r1
+jnz access_badge
+ldi r0,access_rw
+access_badge:
+call stamp
 ; Retain the physical prefix and tail of a long path.
 ldi r2,70
 ldi r3,26
@@ -51,7 +73,7 @@ ld r0,[r6],path_len
 ld r1,[r6],root_len
 sub r0,r1
 ld r4,[r6],4
-ldi r5,172
+ldi r5,294
 sub r4,r5
 ldi r5,6
 div r4,r5
@@ -78,10 +100,23 @@ ld r0,[r6],notice
 test r0,r0
 jnz folder_message
 call draw_paging
+ld r2,[r6],4
+ldi r0,86
+sub r2,r0
+ld r3,[r6],6
+ldi r0,19
+sub r3,r0
+ldi r0,actions_tile
+call stamp
 ld r0,[r6],rows
 test r0,r0
+jnz folder_items
+call preview_active
 ldi r0,msg_blank
-jz folder_message
+jnz folder_message
+call draw_ghost
+jmp client_done
+folder_items:
 call draw_status
 ldi r0,0
 draw_items:
@@ -103,6 +138,7 @@ inc r0
 ld r1,[r6],rows
 cmp r0,r1
 jl draw_items
+call draw_ghost
 jmp client_done
 
 folder_message:
@@ -175,7 +211,11 @@ ldi r2,220
 ldi r0,msg_bytes
 call stamp
 call selected_entry
-ldi r2,269
+ld r2,[r6],4
+ldi r0,402
+cmp r2,r0
+jl no_protection
+ldi r2,261
 show_protection:
 ld r0,[r4],12
 ldi r1,2
@@ -187,7 +227,7 @@ no_protection:
 ret
 
 ; R4,R5 are the shared cell size. Center each drawing and caption.
-icon_cell:
+cell_center:
 ld r0,[r10],item_index
 mov r2,r0
 ldi r1,3
@@ -208,6 +248,9 @@ ldi r0,44
 add r3,r0
 st r2,[r10],item_x
 st r3,[r10],item_y
+ret
+icon_cell:
+call cell_center
 ld r0,[r10],item_index
 ld r1,[r6],chosen
 cmp r0,r1
@@ -400,11 +443,32 @@ ret
 ; Unsigned R0:R1 in decimal, with R2 initially just past the last digit.
 ; Long division by ten in base 256 keeps every intermediate in 16 bits.
 number_right:
+ldi r4,glyph_48
+number_style:
+st r4,[r10],digit_style
 st r0,[r10],decimal
 st r1,[r10],decimal+2
 push r6
 push r7
 next_digit:
+call decimal_digit
+push r1
+ldi r4,3
+shl r0,r4
+ld r4,[r10],digit_style
+add r0,r4
+ldi r4,6
+sub r2,r4
+call stamp
+pop r1
+test r1,r1
+jnz next_digit
+pop r7
+pop r6
+ret
+
+; R0 remainder, R1 zero if there are no further digits.
+decimal_digit:
 ldi r6,decimal+3
 ldi r7,16
 ldi r0,0
@@ -424,17 +488,4 @@ dec r6
 ldi r4,decimal
 cmp r6,r4
 jge divide_byte
-push r1
-ldi r4,3
-shl r0,r4
-ldi r4,glyph_48
-add r0,r4
-ldi r4,6
-sub r2,r4
-call stamp
-pop r1
-test r1,r1
-jnz next_digit
-pop r7
-pop r6
 ret

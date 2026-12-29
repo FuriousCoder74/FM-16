@@ -116,6 +116,7 @@ st r0,[r4],rows
 st r0,[r4],more
 st r0,[r4],chosen
 st r0,[r4],restore_row
+st r0,[r10],search_view
 st r0,[r4],too_long
 st r0,[r4],details
 ld r1,[r10],owner
@@ -143,6 +144,9 @@ jnz drives
 call volume_view
 mov r6,r4
 call raise_window
+ld r0,[r10],warning
+test r0,r0
+jnz update
 ld r0,[r6],root_len
 jmp set_length
 
@@ -229,7 +233,7 @@ cmp r0,r1
 jle append_child
 ldi r0,1
 st r0,[r6],too_long
-jmp repaint
+jmp repaint_client
 append_child:
 push r0
 push r4
@@ -331,7 +335,7 @@ st r0,[r6],restore_row
 st r0,[r6],rows
 st r0,[r6],more
 st r0,[r6],too_long
-jmp repaint
+jmp repaint_client
 
 ; Advance at most one synchronous selector per trip through the event
 ; loop. The loading notice hides partial results until the page is ready.
@@ -367,18 +371,10 @@ test r0,r0
 jz check_end
 ld r4,[r10],source_row
 ldi r5,16
-ld r0,[r4],12
-ldi r1,4
-test r0,r1
-jnz consume_row
-ld r0,[r4]
-ldi r1,0x2e2e
-cmp r0,r1
-jnz visible_row
-ldb r0,[r4],2
-test r0,r0
+mov r2,r4
+ldi r3,16
+call visible_entry
 jz consume_row
-visible_row:
 ld r0,[r10],skip_pages
 test r0,r0
 jz cache_row
@@ -397,7 +393,45 @@ cache_row:
 ld r0,[r6],rows
 ldi r1,8
 cmp r0,r1
-jz have_more
+jnz check_search
+ld r0,[r10],search_view
+cmp r6,r0
+jnz have_more
+ld r0,[r6],page_num
+inc r0
+st r0,[r6],page_num
+ldi r0,0
+st r0,[r6],rows
+check_search:
+ld r1,[r10],search_view
+cmp r1,r6
+jnz cache_entry
+push r4
+mov r2,r4
+ldi r4,find_name
+ldi r5,16
+ldi r1,12
+match_search:
+ldb r0,[r2]
+ldb r3,[r4]
+cmp r0,r3
+jnz next_search
+test r0,r0
+jz found_search
+ldi r3,16
+inc r2
+inc r4
+dec r1
+jnz match_search
+found_search:
+ldi r0,0
+st r0,[r10],search_view
+ld r0,[r6],rows
+st r0,[r6],chosen
+next_search:
+pop r4
+ld r0,[r6],rows
+cache_entry:
 mov r2,r0
 ldi r3,16
 inc r0
@@ -452,8 +486,28 @@ st r0,[r6],rows
 st r0,[r10],owner
 finish_job:
 ldi r0,0
+st r0,[r10],search_view
 st r0,[r10],job
-inc r0
-st r0,[r10],dirty
+call invalidate_client
 step_done:
+ret
+
+; R2:R3 points to a list record. Hide hidden entries and the parent
+; navigation record consistently in DIR and both browser layouts.
+visible_entry:
+ld r0,[r2],12
+ldi r1,4
+test r0,r1
+jnz hidden_entry
+ld r0,[r2]
+ldi r1,0x2e2e
+cmp r0,r1
+jnz entry_visible
+ldb r0,[r2],2
+test r0,r0
+ret
+hidden_entry:
+ldi r0,0
+test r0,r0
+entry_visible:
 ret

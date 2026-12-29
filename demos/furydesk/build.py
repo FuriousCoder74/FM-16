@@ -103,8 +103,9 @@ def backdrop():
         (115, "Drives"),
         (180, "About"),
         (240, "Window"),
-        (314, "Files"),
-        (389, "Quit to READY"),
+        (303, "Files"),
+        (354, "Terminal"),
+        (442, "Quit"),
         (511, "FM-16"),
     ]:
         page.text(x, 6, name, BLUE if x == 511 else INK, True)
@@ -158,6 +159,7 @@ def window_tiles():
         for key, text in [
             ("drive", "Drive information"),
             ("about", "About FuryDesk"),
+            *((f"terminal_{i}", f"Terminal {i+1}") for i in range(4)),
             *((f"folder_{i}", name) for i, name in enumerate(PHYSICAL)),
         ]:
             t = Tile(len(text) * 7 + 16, 15, color)
@@ -224,7 +226,7 @@ def window_tiles():
     for i, pixel in enumerate(logo.data):
         if pixel:
             t.rect(2 * (i % logo.w), 2 * (i // logo.w), 2, 2, pixel)
-    t.text(178, 12, "0.3", GOLD, True)
+    t.text(178, 12, "0.6", GOLD, True)
     t.text(0, 39, "FM-16   /   FuryOS 2.1   /   Prism mode 4", ICE)
     t.text(0, 57, "640 x 400 pixels    256 colors    60 Hz", WHITE)
     yield "about_content", t
@@ -343,7 +345,91 @@ def browser_tiles():
         yield "msg_" + name, t
 
 
+def terminal_tiles():
+    here = Tile(92, 16)
+    here.bevel(0, 0, 92, 16)
+    here.text(7, 4, "Terminal here", TEAL)
+    yield "terminal_here", here
+    for i in range(4):
+        tile = Tile(60, 8)
+        tile.text(0, 0, f"Terminal {i+1}")
+        yield f"menu_term_{i}", tile
+    controls = Tile(210, 16)
+    for x, w, label in [
+        (0, 48, "Older"),
+        (52, 48, "Newer"),
+        (106, 24, "<"),
+        (134, 24, ">"),
+        (164, 46, "Live"),
+    ]:
+        controls.bevel(x, 0, w, 16)
+        controls.text(x + w // 2 - 3 * len(label), 4, label, BLUE)
+    yield "term_controls", controls
+    pager = Tile(108, 16)
+    for x, w, label in [(0, 56, "More"), (60, 48, "Stop")]:
+        pager.bevel(x, 0, w, 16)
+        pager.text(x + w // 2 - 3 * len(label), 4, label, TEAL)
+    yield "term_paging", pager
+    for name, label in [
+        ("windows", "Eight windows open. Close a window first."),
+        ("terms", "Four terminals open. Close a terminal first."),
+        ("input", "Line full. Edit the command before pressing Return."),
+    ]:
+        tile = Tile(390, 17, INK)
+        tile.text(8, 5, label, GOLD)
+        yield "limit_" + name, tile
+
+
+def file_tiles():
+    for label, color in (("RO", GOLD), ("RW", ICE)):
+        tile = Tile(22, 14, INK)
+        tile.text(5, 3, label, color, True)
+        yield "access_" + label, tile
+    # Buttons share the same raised edges as the navigation controls.
+    for name, width, label in [
+        ("actions_tile", 64, "Actions"),
+        ("cancel_tile", 60, "Cancel"),
+        ("review_tile", 80, "Review"),
+        ("create_tile", 80, "Create"),
+        ("rename_tile", 80, "Rename"),
+        ("copy_tile", 80, "Copy here"),
+        ("delete_tile", 80, "Delete"),
+        ("launch_tile", 80, ""),
+    ]:
+        tile = Tile(width, 16)
+        tile.bevel(0, 0, width, 16)
+        tile.text(width // 2 - 3 * len(label), 4, label, TEAL if name != "delete_tile" else RED)
+        yield name, tile
+    for label, key in zip(("Copy", "Paste", "New dir", "Rename", "Delete"), "CBMEX"):
+        tile = Tile(64, 16)
+        tile.bevel(0, 0, 64, 16)
+        tile.text(5, 4, label, BLUE if label != "Delete" else RED)
+        tile.text(52, 4, key, TEAL, True)
+        yield "tool_" + label.split()[0], tile
+    for label in ("New folder", "Rename", "Copy file", "Delete file"):
+        tile = Tile(80, 8)
+        tile.text(0, 0, label, GOLD, True)
+        yield "heading_" + label.split()[0], tile
+    ghost = Tile(40, 30)
+    for x in range(0, 40, 6):
+        for y in (0, 29):
+            ghost.rect(x, y, 3, 1, TEAL)
+    for y in range(3, 28, 6):
+        for x in (0, 39):
+            ghost.rect(x, y, 1, 3, TEAL)
+    ghost.rect(12, 4, 16, 22, TEAL)
+    ghost.rect(13, 5, 14, 20, WHITE)
+    for y in range(9, 22, 4):
+        ghost.rect(16, y, 8, 1, TEAL)
+    yield "copy_ghost", ghost
+    tile = Tile(390, 17, INK)
+    tile.text(8, 5, "File selected. Open a destination and choose Paste (B).", GOLD)
+    yield "limit_clip", tile
+
+
 def assets():
+    yield from file_tiles()
+    yield from terminal_tiles()
     yield from browser_tiles()
     yield from window_tiles()
     # Consecutive descriptors for the five physical names and for ASCII.
@@ -377,7 +463,7 @@ def assets():
         yield "caption_" + str(i), t
     for length in range(1, 13):
         yield "name_" + str(length), Tile(8 + 6 * length, 13, INK)
-    for prefix, color in [("glyph_", INK), ("white_", WHITE)]:
+    for prefix, color in [("glyph_", INK), ("white_", WHITE), ("mint_", ICE), ("amber_", GOLD)]:
         for i in range(32, 127):
             t = Tile(6, 8)
             t.text(0, 0, chr(i), color)
@@ -406,6 +492,7 @@ def build(output):
     constants = [
         f".equ paper_color,{PAPER}",
         f".equ ink_color,{INK}",
+        f".equ gold_color,{GOLD}",
         f".equ face_color,{FACE}",
         f".equ ice_color,{ICE}",
         f".equ teal_color,{TEAL}",
@@ -414,12 +501,13 @@ def build(output):
         constants.append(f".equ {name},{0x2000 + len(table)}")
         table.extend(pack("<IHH", 0xC0000 + len(atlas), t.w, t.h))
         atlas.extend(t.data)
-    assert len(atlas) <= 0x20000 and len(table) <= 0x2000
+    assert len(atlas) <= 0x30000 and len(table) <= 0x1800
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "desk.asm"
         constants.append(f'.include {str(HERE / "main.asm")!r}')
         src.write_text("\n".join(constants), encoding="utf-8")
         code = furyasm.assemble(src)[0]
+    assert len(code["DRAM"]) <= 0x1000
     exe = boot.pack_segments(
         [
             ("PRAM", 0, code["PRAM"]),
@@ -434,7 +522,9 @@ def build(output):
     )
     targets = [output / "FuryDesk.exe", output / "FuryDesk.f32"]
     check_outputs(targets, set())
-    for path, data in zip(targets, (exe, disk.build(exe, [], set()))):
+    guide = HERE / "GUIDE.TXT"
+    floppy = disk.build(exe, [], set(), raw=[f"GUIDE.TXT={guide}"])
+    for path, data in zip(targets, (exe, floppy)):
         write_output(path, data, set())
 
 

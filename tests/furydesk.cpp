@@ -1,4 +1,5 @@
 #include "setup.hpp"
+#include <fstream>
 #include <iostream>
 
 using namespace fm;
@@ -275,8 +276,360 @@ static int browserChecks(Machine &m, char **argv) {
     return 0;
 }
 
+static int terminalChecks(Machine &m, char **argv) {
+    constexpr int front = 48, one = 0x1200, two = one + 896, three = two + 896, four = three + 896;
+    constexpr int count = 16, scroll = 18, pan = 20, caret = 28, path = 32, edit = 160;
+    constexpr int paused = 13654, history = 13640, handle = 0x3fd00 + 196;
+    auto key = [&](Word k) {
+        press(m, k);
+        return waitFor(m, true);
+    };
+    auto send = [&](const std::string &s) {
+        for (char c : s)
+            press(m, c);
+        return waitFor(m, true);
+    };
+    auto tap = [&](int x, int y) {
+        click(m, x, y);
+        return waitFor(m, true);
+    };
+    auto str = [&](int offset, int limit = 260) {
+        const auto *s = &m.mem[RAM + offset];
+        return std::string(s, std::find(s, s + limit, 0));
+    };
+    auto arena = [&](int w) { return 65536 + state(m, w + 10); };
+    auto output = [&](int w, int back = 0) {
+        int i = (state(m, w + 14) + 127 - back) % 128;
+        return str(arena(w) + 80 * i, 80);
+    };
+    // Terminal here inherits the selected 12-character directory.
+    CHECK(key(13) && key(335) && tap(390, 135));
+    CHECK(state(m, front) == one && str(one + path) == "LINK2:/ILLUSTRATION");
+    CHECK(send("DIR\r") && output(one) == "3 entries" &&
+          output(one, 1).find("<DIR>") != std::string::npos);
+    CHECK(send("TYPE PALETTE.PAL\r") && output(one) == "Welcome" && !state(m, handle));
+    CHECK(send("P"));
+    auto start = m.ticks;
+    CHECK(key('W') && m.ticks - start <= 800000 && key(336) && state(m, one + caret) == 1);
+    CHECK(matchesRepaint(m));
+    CHECK(m.mount(file(argv[3]), true));
+    m.run(800000);
+    CHECK(waitFor(m, true));
+    CHECK(tap(590, 45) && tap(378, 10) && state(m, front) == two && str(two + path) == "DISK:/");
+    CHECK(send("CD ILLUSTRATION\r") && str(two + path) == "DISK:/ILLUSTRATION");
+    CHECK(send("QWRT") && state(m, front) == two);
+    CHECK(tap(150, 38) && state(m, front) == one && str(one + edit) == "PW" &&
+          state(m, one + caret) == 1);
+    CHECK(key(338) && str(one + edit) == "TYPE PALETTE.PAL" && key(337) &&
+          str(one + edit) == "PW" && state(m, one + caret) == 1);
+    CHECK(key(335) && send("D\r") && output(one) == "LINK2:/ILLUSTRATION");
+    CHECK(tap(147, 221) && str(two + edit) == "QWRT");
+    CHECK(key(27) && send("PD") && key(336) && send("W\r") && output(two) == "DISK:/ILLUSTRATION");
+    CHECK(send("CD ..\r") && str(two + path) == "DISK:/");
+    CHECK(send("CD /../..\r") && str(two + path) == "DISK:/");
+    CHECK(send("CD MISSING\r") && str(two + path) == "DISK:/" &&
+          output(two).find("Cannot read") == 0);
+    CHECK(send("CD 1234567890123\r") && output(two).find("Invalid path") == 0);
+    CHECK(send("TYPE FILE15.TXT\r") && output(two) == "Q.RUN.." && output(two, 1) == "EXIT" &&
+          state(m, front) == two);
+    CHECK(send("RUN TEST\r") && output(two).find("Use RUN path.EXE") == 0);
+    CHECK(send("DEL TEST\r") && output(two).find("Cannot read") == 0);
+    CHECK(send("volumes\r") && output(two, 2).find("LINK2:/") == 0 &&
+          output(two, 2).find("FURYDESK-012") != std::string::npos);
+    CHECK(send("CLS\r") && !state(m, two + count) && matchesRepaint(m));
+    // Cross the 16-bit transcript wrap as well as the 128-row ring boundary.
+    write(&m.mem[RAM + two + 14], 65532);
+    CHECK(send("HELP\r") && output(two).find("Up/Down") == 0);
+    CHECK(send("CD LINK2:/./ILLUSTRATION/..\r") && str(two + path) == "LINK2:/");
+    CHECK(send("DIR\r") && output(two) == "19 entries" && matchesRepaint(m));
+    CHECK(send("TYPE FILE17.TXT\r") && state(m, arena(two) + paused) && !state(m, handle));
+    CHECK(output(two).find("Line 008") == 0);
+    CHECK(key(32) && output(two).find("Line 017") == 0 && !state(m, handle));
+    CHECK(key(314) && state(m, two + scroll) == 9 && matchesRepaint(m));
+    CHECK(tap(170, 38) && state(m, front) == one && send("DIR /\r") && output(one) == "19 entries");
+    CHECK(state(m, two + scroll) == 9 && state(m, arena(two) + paused));
+    CHECK(tap(170, 221) && key(27) && !state(m, arena(two) + paused) && !state(m, handle));
+    CHECK(send("TYPE FILE17.TXT\r"));
+    for (int i = 0; i < 20 && state(m, arena(two) + paused); ++i)
+        CHECK(key(32) && !state(m, handle));
+    CHECK(!state(m, arena(two) + paused) && state(m, two + count) == 128 &&
+          output(two).find("Line 149") == 0);
+    CHECK(output(two, 127).find("Line 022") == 0);
+    CHECK(key(314) && state(m, two + scroll) > 0 && key(316) && !state(m, two + scroll));
+    CHECK(matchesRepaint(m));
+    CHECK(tap(250, 376) && state(m, two + pan) > 0 && tap(293, 376) && !state(m, two + pan));
+    CHECK(matchesRepaint(m));
+    // Exercise wraparound in the history ring and restore an edited draft.
+    for (int i = 0; i < 14; ++i)
+        CHECK(send("TEST" + std::to_string(i) + "\r"));
+    CHECK(send("DRAFZ") && key(8) && send("T"));
+    for (int i = 0; i < 13; ++i)
+        CHECK(key(338));
+    CHECK(str(two + edit) == "TEST2" && state(m, arena(two) + history) == 12);
+    for (int i = 0; i < 12; ++i)
+        CHECK(key(337));
+    CHECK(str(two + edit) == "DRAFT");
+    CHECK(key(27));
+    for (int i = 0; i < 10; ++i)
+        CHECK(send(std::string(26, 'A')));
+    CHECK(key('B') && state(m, two + 26) == 260 && state(m, 190) && matchesRepaint(m));
+    CHECK(key(13) && state(m, two + 26) == 260 && key(8) && state(m, two + 26) == 259);
+    CHECK(key(27) && !state(m, two + 26));
+    // Holding a printable key edits just its own window. Repeats after
+    // a mouse focus change must not enter the other command line.
+    m.key('Q', true);
+    m.run(14500000);
+    CHECK(waitFor(m, true) && state(m, two + 26) > 1);
+    CHECK(tap(100, 38));
+    m.run(2500000);
+    m.key('Q', false);
+    CHECK(waitFor(m, true) && state(m, front) == one && str(one + edit).empty());
+    // Exercise multiple Prism batches with dense overlapping transcripts.
+    CHECK(point(m, 440, 198, true) && point(m, 580, 350, false));
+    CHECK(state(m, one + 4) >= 500 && state(m, one + 6) > 310);
+    CHECK(send("TYPE /FILE16.TXT\r") && output(one) == std::string(80, 'X'));
+    CHECK(key(315) && state(m, front) == three && str(three + path) == str(one + path));
+    CHECK(send("TYPE /FILE16.TXT\r") && output(three) == std::string(80, 'X'));
+    CHECK(key(315) && state(m, front) == four);
+    CHECK(send("TYPE /FILE16.TXT\r") && output(four) == std::string(80, 'X') && matchesRepaint(m));
+    // A full 80-byte TYPE row must not overwrite the history cursor.
+    CHECK(key(27) && key(338) && str(four + edit) == "TYPE /FILE16.TXT" && key(27));
+    // Both display pages must scroll independently with dense windows behind.
+    // Allow two refresh periods for command output and the first subsequent edit.
+    CHECK(send("PWD\r") && send("HELP\r") && send("PWD\r"));
+    start = m.ticks;
+    CHECK(send("HELP\r") && m.ticks - start <= 800000);
+    start = m.ticks;
+    CHECK(key('P') && m.ticks - start <= 800000 && matchesRepaint(m));
+    CHECK(key(27) && send("CLS\r") && send("PWD\r") && matchesRepaint(m));
+    CHECK(key(315) && state(m, front) == four && state(m, 190));
+    CHECK(send("EXIT\r") && state(m, front) == three);
+    CHECK(key(27));
+    CHECK(send("TYPE /FILE17.TXT\r") && state(m, arena(three) + paused));
+    CHECK(m.ejectDrive(1));
+    m.run(800000);
+    CHECK(waitFor(m, true) && str(three + path) == "LINK2:/" && !state(m, arena(three) + paused));
+    CHECK(output(three).find("Media changed") == 0 && str(two + edit).empty() && !state(m, handle));
+    CHECK(!m.disk.dirty && m.cpu[0].pointer(14) == 0x13f000 && matchesRepaint(m));
+    std::cout << "Terminal sessions, editor, history and paging passed\n";
+    return 0;
+}
+
+// Exercise the real input loop and writes to disposable boot and data disks.
+// The Python harness independently checks both filesystems afterwards.
+static int fileChecks(Machine &m, const char *hd, const char *saved) {
+    constexpr int panel = 0x4f00, confirm = 4, error = 6, front = 48, folder = 0x4000;
+    auto send = [&](const std::string &s) {
+        for (unsigned char c : s)
+            press(m, c);
+        return waitFor(m, true);
+    };
+    auto tap = [&](int x, int y) {
+        click(m, x, y);
+        return waitFor(m, true);
+    };
+    auto output = [&]() {
+        auto w = state(m, front);
+        auto row = (state(m, w + 14) + 127) % 128;
+        auto s = &m.mem[RAM + 65536 + state(m, w + 10) + 80 * row];
+        return std::string(s, std::find(s, s + 80, 0));
+    };
+    auto done = [&]() {
+        return state(m, panel) == confirm && send("\t\r") && !state(m, panel) &&
+               output() == "Done.";
+    };
+    m.installCard(1, Machine::FuryDrive);
+    m.drives[1].model = 2;
+    CHECK(m.mountDrive(1, hd, true));
+    auto disk = file("FuryDesk.f32");
+    CHECK(m.mount(disk, true) && waitFor(m, true) && state(m, 0x4f1a) == 2);
+    auto access = [&](int device, bool writable) {
+        if (!setWriteAccess(m, device, writable, "FuryDesk.f32")) return false;
+        m.run(800000);
+        return waitFor(m, true);
+    };
+    CHECK(access(0, false) && state(m, 0x120) == 1 && !(state(m, 0x102) & 2));
+    CHECK(send("T") && send("MD TEST\r") && output().starts_with("Protected") && !m.disk.dirty);
+    CHECK(send("MD TE") && access(0, true) && state(m, 0x120) == 3 && (state(m, 0x102) & 2));
+    CHECK(state(m, 0x1200 + 26) == 5 && send("ST\r") && state(m, panel) == confirm);
+    CHECK(matchesRepaint(m));
+    CHECK(send("\r") && output() == "Cancelled." && !m.disk.dirty);
+    CHECK(send("MD TEST\r") && done());
+    CHECK(send("MD TEST\r") && output().starts_with("Name already"));
+    CHECK(send("MD ..\r") && output().starts_with("Use MD"));
+    CHECK(send("COPY GUIDE.TXT TEST/\r") && done());
+    CHECK(send("REN TEST/GUIDE.TXT FIRST\r") && done());
+    CHECK(send("DEL TEST/FIRST\r") && state(m, panel) == confirm && send("\x1b") &&
+          output() == "Cancelled.");
+    CHECK(send("DEL TEST/FIRST YES\r") && output() == "Done.");
+    CHECK(send("DEL TEST YES\r") && output().starts_with("Choose a file"));
+    CHECK(send("DEL BOOT.EXE YES\r") && output().starts_with("Protected"));
+    CHECK(send("MD LINK2:/TARGET\r") && done());
+    CHECK(send("COPY GUIDE.TXT LINK2:/TARGET/\r") && done());
+    CHECK(send("COPY GUIDE.TXT LINK2:/TARGET/\r") && output().starts_with("Name already"));
+    CHECK(send("REN GUIDE.TXT TEST/NO\r") && output().starts_with("Use 1-12"));
+    CHECK(send("EXIT\r") && send("\r") && state(m, front) == folder);
+    // Buttons, name entry, keyboard focus and the separate confirmation click.
+    CHECK(tap(402, 270) && state(m, panel) == 1);
+    CHECK(tap(210, 267) && state(m, panel) == 2);
+    CHECK(send("WORK\r") && state(m, panel) == confirm);
+    CHECK(tap(410, 267) && !state(m, panel) && state(m, folder + 16) == 4 &&
+          state(m, folder + 20) == 3);
+    CHECK(send("E") && send("STUDIO\r") && send("\t\r") && !state(m, panel));
+    CHECK(state(m, folder + 20) == 3 && matchesRepaint(m));
+    press(m, 336);
+    press(m, 336);
+    CHECK(waitFor(m, true) && state(m, folder + 20) == 1);
+    CHECK(send("C") && state(m, 0x4f14));
+    press(m, 335);
+    press(m, 335);
+    CHECK(waitFor(m, true) && send("\r") && !state(m, folder + 16));
+    CHECK(send("B") && state(m, panel) == confirm && matchesRepaint(m));
+    CHECK(send("\t\r") && !state(m, panel) && state(m, folder + 16) == 1);
+    CHECK(send("E") && send("DRAFT.TXT\r") && send("\t\r") && !state(m, panel));
+    CHECK(send("X") && state(m, panel) == confirm && send("\t\r") && !state(m, folder + 16));
+    CHECK(send("\b") && state(m, folder + 20) == 3);
+    // A drop on blank space in the same view is inert. A subfolder opens
+    // with an uncommitted preview. Close cancels without publishing it.
+    CHECK(point(m, 197, 139, true) && point(m, 197, 220, true) && point(m, 197, 220, false));
+    CHECK(!state(m, panel) && state(m, folder + 16) == 4);
+    CHECK(point(m, 197, 139, true) && point(m, 300, 140, true) && point(m, 300, 140, false));
+    CHECK(state(m, panel) == confirm && !state(m, folder + 16));
+    CHECK(tap(47, 71) && !state(m, panel) && state(m, front) == folder);
+    CHECK(send("\b") && state(m, folder + 20) == 2);
+    // Dropping the guide on the HD opens its root and requests confirmation.
+    CHECK(point(m, 197, 139, true) && point(m, 580, 112, true) && point(m, 590, 112, false));
+    CHECK(state(m, panel) == confirm && state(m, front) == 0x4400 && matchesRepaint(m));
+    CHECK(send("\t\r") && !state(m, panel) && state(m, 0x4410) == 2);
+    // Preserve the active folder and selection while refreshing the badge.
+    auto screen = page(m);
+    auto selected = state(m, 0x4414);
+    auto generation = m.drives[1].generation;
+    CHECK(access(2, false) && !m.drives[1].dirty && m.drives[1].generation == generation);
+    CHECK(state(m, front) == 0x4400 && state(m, 0x4414) == selected && state(m, 0x4410) == 2);
+    CHECK(page(m) != screen && matchesRepaint(m));
+    CHECK(send("X") && state(m, panel) == error && send("\x1b"));
+    CHECK(access(2, true) && page(m) == screen);
+    CHECK(send("X") && state(m, panel) == confirm);
+    CHECK(access(2, false) && state(m, panel) == error && send("\x1b"));
+    CHECK(access(2, true) && send("X") && state(m, panel) == confirm);
+    CHECK(m.ejectDrive(1) && m.mountDrive(1, hd, true));
+    m.run(800000);
+    CHECK(waitFor(m, true) && state(m, panel) == error);
+    CHECK(send("\x1b") && !state(m, panel));
+    CHECK(m.ejectDrive(1) && m.cpu[0].pointer(14) == 0x13f000);
+    std::ofstream out(saved, std::ios::binary);
+    out.write(reinterpret_cast<const char *>(m.disk.image.data()), m.disk.image.size());
+    CHECK(out);
+    return 0;
+}
+
+// Swap media at the trap boundary and at the final controller store.
+// Check bytes on the replacement, including unpublished FAT and data sectors.
+static int guardChecks(const char *full) {
+    auto original = file("FuryDesk.f32");
+    Machine m;
+    m.load(file("furyos.bin"));
+    CHECK(m.mount(original, true) && waitFor(m, true));
+    constexpr int panel = 0x4f00;
+    auto send = [&](const std::string &s) {
+        for (unsigned char c : s)
+            press(m, c);
+        return waitFor(m, true);
+    };
+    auto output = [&]() {
+        auto w = state(m, 48);
+        auto row = (state(m, w + 14) + 127) % 128;
+        auto s = &m.mem[RAM + 65536 + state(m, w + 10) + 80 * row];
+        return std::string(s, std::find(s, s + 80, 0));
+    };
+    CHECK(send("T"));
+    m.installCard(1, Machine::FuryDrive);
+    CHECK(m.mountDrive(1, original, true));
+    m.run(800000);
+    CHECK(waitFor(m, true));
+    enum Swap { AtDelete, AtInternalWrite, AtCopy, AtLinkWrite, AtSource, UpperGeneration };
+    for (auto scenario :
+         {AtDelete, AtInternalWrite, AtCopy, AtLinkWrite, AtSource, UpperGeneration}) {
+        bool external = scenario != AtDelete && scenario != AtInternalWrite;
+        bool source = scenario == AtSource;
+        auto command = source     ? "COPY LINK2:/GUIDE.TXT LOCAL\r"
+                       : external ? "COPY GUIDE.TXT LINK2:/OUT\r"
+                                  : "DEL GUIDE.TXT\r";
+        CHECK(send(command) && state(m, panel) == 4);
+        press(m, 9);
+        press(m, 13);
+        auto &cpu = m.cpu[0];
+        bool hit = false;
+        for (auto end = m.ticks + 50000000; m.ticks < end; m.run(1)) {
+            if (cpu.stage != Execute)
+                continue;
+            auto op = cpu.ir >> 10;
+            if (scenario == AtInternalWrite || scenario == AtLinkWrite) {
+                if (op != ST || cpu.pc < ROM)
+                    continue;
+                auto addr = cpu.pointer(cpu.ir >> 2 & 15) + int16_t(cpu.ext);
+                auto value = cpu.r[cpu.ir >> 6 & 15];
+                if (external ? addr != L1_CMD || value != 4 : addr != DISK || value != 0xd002)
+                    continue;
+            } else {
+                if (op != INT || cpu.ext != 3 || cpu.r[0] != (external ? 17 : 18))
+                    continue;
+            }
+            hit = true;
+            if (scenario == UpperGeneration) {
+                // Simulate a replacement after a full low-word wrap.
+                m.drives[1].generation += 65536;
+            } else if (external) {
+                CHECK(m.ejectDrive(1) && m.mountDrive(1, original, true));
+            } else {
+                CHECK(m.mount(original, true));
+            }
+            break;
+        }
+        CHECK(hit && waitFor(m, true) && !state(m, panel));
+        CHECK(m.disk.image == original && !m.disk.dirty);
+        CHECK(m.drives[1].image == original && !m.drives[1].dirty);
+        CHECK(cpu.pointer(14) == 0x13f000);
+    }
+    // A change to the directory entry on the same medium also cancels.
+    CHECK(send("DEL GUIDE.TXT\r") && state(m, panel) == 4);
+    constexpr auto stamp = 68 * 512 + 32 + 20;
+    m.disk.image[stamp] ^= 1;
+    CHECK(send("\t\r") && output().starts_with("Source or disk changed") && !m.disk.dirty);
+    m.disk.image[stamp] ^= 1;
+    CHECK(m.mount(original, false));
+    m.run(800000);
+    CHECK(waitFor(m, true) && send("MD READONLY\r") && output().starts_with("Protected"));
+    auto damaged = original;
+    damaged[0] ^= 1;
+    CHECK(m.mount(damaged, true));
+    m.run(800000);
+    CHECK(waitFor(m, true) && send("MD BROKEN\r") && !state(m, panel) && !m.disk.dirty);
+    CHECK(m.disk.image == damaged);
+    auto filled = file(full);
+    CHECK(m.mount(filled, true));
+    m.run(800000);
+    CHECK(waitFor(m, true) && send("MD NOSPACE\r") && state(m, panel) == 4);
+    CHECK(send("\t\r") && output().starts_with("Write failed"));
+    CHECK(m.disk.image == filled && !m.disk.dirty);
+    std::cout << "Guarded writes, swaps, protection, corrupt and full media passed\n";
+    return 0;
+}
+
+#include "furydesk_launch.inc"
+
 int main(int argc, char **argv) {
+    if (argc == 5 && std::string(argv[1]) == "--launch")
+        return launchChecks(argv[2], argv[3], std::stoul(argv[4]));
+    if (argc == 3 && std::string(argv[1]) == "--guard")
+        return guardChecks(argv[2]);
     CHECK(argc == 4);
+    if (std::string(argv[1]) == "--files") {
+        Machine m;
+        m.load(file("furyos.bin"));
+        return fileChecks(m, argv[2], argv[3]);
+    }
     auto rom = file("furyos.bin");
     auto disk = file("FuryDesk.f32");
     {
@@ -379,6 +732,18 @@ int main(int argc, char **argv) {
         click(m, 280, 191);
         CHECK(waitFor(m, true) && state(m, 48) == 0x4000);
         CHECK(matchesRepaint(m));
+        press(m, 'T');
+        CHECK(waitFor(m, true) && state(m, 0) == 8 && matchesRepaint(m));
+        // Cover whole windows (including their shadows), then reveal them again.
+        CHECK(point(m, 100, 40, true) && point(m, 76, 28, false));
+        CHECK(point(m, 420, 190, true) && point(m, 639, 399, false));
+        CHECK(state(m, 0x1204) > 600 && state(m, 0x1206) > 350 && matchesRepaint(m));
+        press(m, 315);
+        CHECK(waitFor(m, true) && state(m, 0) == 8 && state(m, 190));
+        for (char c : std::string("EXIT\r"))
+            press(m, c);
+        CHECK(waitFor(m, true) && state(m, 0) == 7 && state(m, 48) == 0x4000);
+        CHECK(matchesRepaint(m));
         m.eject();
         m.run(800000);
         CHECK(waitFor(m, true) && !state(m, 0x4010) && state(m, 0x400c));
@@ -395,6 +760,16 @@ int main(int argc, char **argv) {
         BootOrder::parse("link2").apply(m);
         CHECK(waitFor(m, true));
         CHECK(browserChecks(m, argv) == 0);
+    }
+    {
+        Machine m;
+        m.load(rom);
+        m.installCard(1, Machine::FuryDrive);
+        m.drives[1].model = 2;
+        CHECK(m.mountDrive(1, argv[1], false));
+        BootOrder::parse("link2").apply(m);
+        CHECK(waitFor(m, true));
+        CHECK(terminalChecks(m, argv) == 0);
     }
     {
         Machine m;

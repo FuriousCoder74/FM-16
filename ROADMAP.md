@@ -4,7 +4,7 @@ The current prototype boots FuryOS and runs native software on both Gemini cores
 
 ## Next steps
 
-- Add independent terminal windows to [FuryDesk 0.3](demos/furydesk/README.md) alongside its read-only folder browser. See the [FuryDesk architecture and design plan](docs/FuryDesk_Plan.md) for the 0.4 command set and verification goals.
+- Review the [FuryDesk 0.6 launch preview](demos/furydesk/README.md#launch-a-program) separately from the release ROM. Next up in the [FuryDesk plan](docs/FuryDesk_Plan.md) is guest preference storage for 0.7.
 - Compare deterministic guest replays on Apple Silicon, Linux and Windows. Document verified toolchains and host differences.
 - Test controller input and sampler recording on physical devices.
 - Verify app bundles on a second Mac before signing and notarization.

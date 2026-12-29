@@ -4,9 +4,9 @@
 
 FuryDesk is a disk-loaded, single-tasking desktop for the FM-16. **FuryOS 2.1 stays in ROM.** Boot the desktop from a system HD or an internal F32. Keep direct game boot, Shift for recovery and the ordinary READY prompt. Use **FuryOS 3.0** as the eventual system release name and **FuryDesk** as the name users see on its desktop.
 
-**Agreed direction.** Use the illustrated desktop and terminal designs below. Build the window manager, browser and terminals before file editing. Keep milestones 0.1–0.5 compatible with stock FuryOS 2.1. Investigate an opt-in ROM extension for launching standalone applications in parallel. Review its interface and compatibility at 0.6 before shipping any firmware changes.
+**Agreed direction.** Use the illustrated desktop and terminal designs below. Build the window manager, browser and terminals before file editing. Keep the desktop usable on the original FuryOS 2.1 ROM. The approved [guarded file service](FuryOS.md#guarded-file-management-request-v2) enables 0.5 writes on updated 2.1 systems. Keep application handoff in a separate [launch preview](#launch-and-return-preview) until the user has reviewed it. The standard emulator retains the READY workflow.
 
-**Implemented through 0.3.** [Boot instructions, native screenshot and memory measurements](../demos/furydesk/README.md) cover the working desktop. Each drive can have an independent read-only folder window with icon and list views, paging, parent navigation and media-change handling. The following session and illustrations describe the target experience through 0.5.
+**Implemented through 0.6 preview.** [Boot instructions, native screenshots and memory measurements](../demos/furydesk/README.md) cover the desktop, four independent terminals and shared file operations. The illustrations below show the design targets. See the [native copy preview](furydesk/copy-05.png) for the 0.5 interaction.
 
 ## A session worth building first
 
@@ -37,7 +37,7 @@ These original 640 × 400 mockups use illustrative files and at most 70 RGB565 c
 Each window owns a prompt, canonical directory, media generation, editable line, history ring, scrollback, viewport and cursor. **Only the focused window receives typing.** All windows can be moved, raised and repainted between operations. No guest process, second CPU or copy of the ROM monitor is allocated per terminal.
 
 - **First commands** — `HELP`, `CLS`, `PWD`, `CD`, `DIR`, `VOLUMES`, `TYPE` and `EXIT`. EXIT closes one terminal. Relative paths resolve against that terminal. Normalize `..` without walking above root. New Terminal Here inherits the selected folder. Use absolute physical paths for I/O. Show unsupported commands explicitly.
-- **File commands** — Add `MD`, `REN`, `COPY` and `DEL` through the same validation and confirmation path as the file manager. Preserve monitor-style `DEL name YES` as explicit confirmation. Leave FORMAT, DISKCOPY and raw hardware control at READY. Provide `RUN` guidance until the launch decision below.
+- **File commands** — Add `MD`, `REN`, `COPY` and `DEL` through the same validation and confirmation path as the file manager. Preserve monitor-style `DEL name YES` as explicit confirmation. Leave FORMAT, DISKCOPY and raw hardware control at READY. Use the same launch review for `RUN path.EXE` and opening an executable.
 - **Text** — Keep 128 rows of 80 one-byte cells per terminal, row-level styling and 12 recent commands of up to 260 characters. Narrow windows pan long rows and keep the caret visible. Page through TYPE in bounded chunks. Sanitize control bytes and offer to stop binary output. Never pass file text to the command parser.
 - **Responsiveness** — One foreground operation at a time. Drain input and service repaints between directory pages and text chunks. Synchronous ROM calls can block the entire desktop. Show busy feedback *before* entering a long call. Do not promise a progress percentage, a working Cancel during a synchronous copy, or background shells.
 
@@ -64,7 +64,7 @@ FuryDesk is one native FM16 v2 executable. Use modular FuryASM initially, with a
 | Graphics and controls | Text, icons, menus, scrollbars, lists, dialogs, clipping | Views emit drawing requests within a clip. They never flip a page or touch disk |
 | Shell and built-ins | Desktop, volume and folder views, terminals, preferences | Own view state. Send typed requests to one file service and consume results |
 | File service | Paths, volume identities, directory cache, open handle, serialized jobs | Core 0 alone calls INT 3. Publish invalidations to all views after a change |
-| Application handoff | Exit to READY today, optional launcher later | No writes to protected PRAM or jumps into private ROM labels |
+| Application handoff | READY on standard ROMs, direct launch on the preview ROM | No writes to protected PRAM or jumps into private ROM labels |
 
 **Proposed source layout.** Start in `demos/furydesk/` with `main.asm` for startup and the loop. Separate platform access, drawing, windows and controls into individual includes. Keep the file service independent of the terminal parser and folder view. Put replay inputs and native checks under `tests/`. Extract shared SDK code once a second client exercises it.
 
@@ -83,9 +83,8 @@ Use Prism mode 4, 640 × 400 indexed pixels, stride 640, 256 RGB565 entries. Giv
 | `00000–40000` | 262,144 | Page A, 256,000 visible |
 | `40000–80000` | 262,144 | Page B, 256,000 visible |
 | `80000–C0000` | 262,144 | Backdrop cache, 256,000 visible |
-| `C0000–E0000` | 131,072 | Bitmap glyph sheets, icons, controls |
-| `E0000–F0000` | 65,536 | Two alternating command buffers |
-| `F0000–100000` | 65,536 | Scratch surfaces and reserve |
+| `C0000–F0000` | 196,608 | Bitmap glyph sheets, icons, controls |
+| `F0000–100000` | 65,536 | Command batches, reused after GPU completion |
 
 One frame is 400,000 master ticks at 60 Hz. These isolated measurements from the release emulator at `cc7dead` exclude building commands, uploading lists, waiting for a flip and running the desktop.
 
@@ -119,7 +118,7 @@ Acknowledge and wait for VBLANK (128), then load R0 with 1. Use FuryDbg `until 0
 
 ### Program and data RAM
 
-Provisional allocations to verify against the first link map. Keep the executable small for floppy startup. Aim for at most 128 KiB of stored PRAM at the first usable release, with 256 KiB as the architectural ceiling. Use `--exe-version 2` and explicit far calls where required. Generate the backdrop or load it separately. Avoid padding the boot image with empty framebuffers.
+The table below is a planning budget. See the [0.6 implementation](../demos/furydesk/README.md#implementation-and-verification) for the current low-bank allocations. Keep the executable small for floppy startup. Aim for at most 128 KiB of stored PRAM at the first usable release, with 256 KiB as the architectural ceiling. Use `--exe-version 2` and explicit far calls where required. Generate the backdrop or load it separately. Avoid padding the boot image with empty framebuffers.
 
 | DRAM address, end exclusive | KiB | Owner |
 |---|---:|---|
@@ -145,14 +144,14 @@ Build one adapter over the [FuryOS 2.1 file ABI](FuryOS.md#int-3-files). Share t
 | Discover and refresh drives | 11, volume info | Key views by physical ID, generation and absolute path. Check presence, valid header and writable flags. Use labels only for presentation |
 | Inspect or list | 13 and 14 | One aligned 528-byte v1 block, eight records per page. Honor count and end flag, handle 12-byte names without a terminator, hide hidden entries by default, turn `..` into Parent |
 | Read text or settings | 9, 1, 3, 4 | Open, read bounded chunks, seek if needed, close. Never interleave another file operation with an open handle |
-| Make folder, rename, copy, delete | 15–18 | Resolve qualified paths within 127 bytes. Validate unused names and permissions. For delete require confirmation and flags = 1. Protect the boot file and reject directories |
+| Make folder, rename, copy, delete | 19 then 15–18 v2 | Resolve qualified paths within 127 bytes. Validate unused names and permissions. For delete require confirmation and flags = 1. Protect the boot file and reject directories |
 | Save settings | 9 or 10, then 3, 2, 4, 12 | Open an existing file or create and open a fixed-length file. Seek, write in bounds, close, flush and verify by reopening. Internal F32 persistence is host-managed |
 
 Normalize typed paths before validating the byte limit. Each new basename must fit 1–12 ASCII bytes in the range 33–122, excluding colon, slash and backslash. Reserve `.` and `..` for navigation. Match the ROM's uppercase spelling and reject overlong input without truncation.
 
 The ROM allows one active directory continuation. A paused view retains copied rows and a logical offset. When another listing takes ownership, discard its predecessor's token and restart from zero on a cache miss. Cap the row cache, page large folders in disk order and avoid global sorting of partial data. Selector 14 scans the directory chain on each call. Benchmark a fragmented, multi-cluster HD directory before adding continuous scrolling.
 
-Revalidate generations after a prompt and before a mutation. An ordinary view, terminal or clipboard reference goes stale on swap. Never retarget it by volume label. The v1 mutation request has no expected-generation input, so a desktop check alone cannot make a swap and a write mutually exclusive. Test swaps between selection and confirmation, immediately before the trap and during I/O. Block release of writes if a replacement medium can receive a stale operation.
+Revalidate generations after a prompt and before a mutation. An ordinary view, terminal or clipboard reference goes stale on swap. Never retarget it by volume label. A disposable v1 control changed a replacement floppy inserted immediately before the trap. [Decision 045](Decisions.md#045--bind-confirmed-file-changes-to-their-media) closes this gap for the desktop. Native tests cover swaps during confirmation, immediately before the trap and at the controller write.
 
 On busy, wait for the current owner to release the handle. On failure, close or clean up as the ABI permits, refresh and avoid automatic mutation retries. If closing a stale handle cannot recover, show a recovery path to READY.
 
@@ -172,31 +171,50 @@ On busy, wait for the current owner to release the handle. On failure, close or 
 
 The [trap table](FuryOS.md#calling-convention) and [exit code](../firmware/exit.inc) explain the boundary. INT 0 writes to the monitor's global display and INT 1 returns to the monitor. The monitor parser is not a reentrant terminal backend. An external executable can replace all PRAM and most working memory. Keeping a window manager alive on Core 1 does not solve that problem.
 
-### Launch and return feasibility
+### Launch and return preview
 
-A disposable 32 KiB ROM demonstrated the round trip on the release emulator. A small v2 launcher stood in for FuryDesk. It called an experimental service with a fixed target, `DISK:/HELLO.EXE`. The v1 child wrote a test marker outside the loaded segments and exited through ordinary `INT 1`. The reloaded launcher checked that marker and exited again to verify that the return request was used only once.
+**Review decision for 0.6.** Keep the standard FuryOS 2.1 ROM unchanged. [Build the preview](../demos/furydesk/README.md#build-the-preview) separately. Both apps boot the same FuryDesk disk. The preview Mac app uses its own bundle ID and setup directory. It does not automatically reconnect the standard app’s HD. Avoid mounting the same writable file in two running emulators.
 
-| Experiment | Observed result |
+![FuryDesk reviews LINK2:/APPS/SQUARE.EXE with Cancel selected](furydesk/launch-06.png)
+
+The [desktop](../demos/furydesk/launch.inc) displays the physical path and warns about losing terminal drafts and history. On a [standard ROM](furydesk/ready-06.png), it offers a deliberate Quit and the exact command to type at READY. The preview offers Run. Both default to Cancel. Launch is single-tasking. The window manager, terminals and history disappear as the child takes over. A normal return enumerates the current media and starts with the default layout. Saved geometry belongs to 0.7.
+
+#### Experimental INT 5 version 1
+
+The [preview assembler](../firmware/preview.py) builds a temporary copy of the sources, checks its integration points and verifies all existing symbol addresses. It leaves the regular ROM build alone. The [service](../firmware/handoff.inc) uses the existing loader, exit cleanup, filesystem code and media generation checks. The trap is private to this preview.
+
+- Probe from Core 0 with `R0=0xFDE5`, `R1=0`, `INT 5`. Only `0xD610` through `0xD614` in R0 identify a supported host. The low digit is its physical device number. A caller must have loaded the root `BOOT.EXE` through the named loader. The desktop exceeds the legacy flat loader’s size limit and uses the named loader on both filesystems.
+- To launch, use the same signature with `R1=1`. R2:R3 points to an even 160-byte block wholly in bank 16. R0 returns 1 for a malformed request, 2 for busy and 3 for a changed insertion detected before takeover. An unsupported signature, selector, worker, nested call or ineligible host returns `0xFFFF`. Returning calls preserve R1–R13.
+- The service rejects an open file, outstanding read, active file service, running worker, active DMA or busy disk controller. After it accepts a request, execution never resumes at the caller’s next instruction. Load errors go to READY with PRAM locked.
+
+| Byte offset | Length | Input |
+|---|---:|---|
+| 0 | 2 | Version 1, little endian |
+| 2 | 2 | Physical index 0 for DISK or 1–4 for LINK1–LINK4 |
+| 4 | 4 | Expected media generation, low word first. Zero high word for DISK |
+| 8 | 24 | First 24 bytes from the reviewed directory record, including name, flags, cluster, size and timestamp |
+| 32 | 128 | NUL-terminated, uppercase physical path including the filename, e.g. `LINK2:/APPS/HELLO.EXE` |
+
+The desktop compares the reviewed record with a second stat. The ROM checks the target device, generation and directory record again after mounting. It arms a one-shot return only when the child loader commits. Ordinary Core 0 `INT 1` consumes that return **before** attempting the home load. A worker’s `INT 1` stops only that worker. Missing or replaced media, a changed record or a rejected image leave the user at READY. Reset and READY recovery clear the pending request. Bare `RUN` and `BOOT:/` follow the last successful load. HALT, faults and applications without an exit need a restart.
+
+These checks identify an insertion and directory entry. They cannot detect in-place changes that preserve all compared metadata. Avoid host edits while mounted. The ROM’s reserved RAM is writable by guest code. This contract assumes cooperative programs.
+
+#### Measurements and compatibility
+
+The updated standard ROM has 2,948 bytes of explicit padding. The preview uses 1,206 of the 1,890 bytes before `0xF03800`, leaving 1,742 bytes total in the same 32 KiB ROM. It uses 88 reserved bytes at `0x13FE40–0x13FE97`, above cue state, plus the existing file service’s path buffer. No new hardware, resident PRAM or worker is required.
+
+Run `ctest --preset release -R furydesk_launch -V` after a release build. The [fixtures](../tests/furydesk_launch.py) and [native checks](../tests/furydesk_launch.inc) cover both guest entry points, bad requests, an interrupt callback, Core 1 exit, a sentinel between launch state and the monitor stack, stale media, directory replacement, a reset during transfer, nested launch refusal and normal reload.
+
+| Review case | Result on Mac |
 |---|---|
-| Probe on unmodified 2.1 | The launcher took the unsupported-service path |
-| Launcher and child on the internal F32 | FuryDbg reached the launcher, child, reloaded launcher and READY in order |
-| Launcher on LINK2 HD, child on the internal F32 | The reloaded launcher observed the child marker and exited to READY |
-| Child ejects the LINK2 system HD | The monitor returned to its input loop without a reload loop |
-| Invalid child executable | The loader rejected the image and reached READY |
-| Direct boot of the v1 child | Ordinary exit reached READY |
-| Existing [boot-order tests](../tests/boot_order.py) on the experimental ROM | Passed, including repeat launch, recovery and startup replay |
+| Original and updated standard 2.1 | The same terminal replay showed identical READY instructions. Manual launch worked on the current standard build |
+| F32 → v1 child, HD → nested v2 child and HD → F32 | Correct child `BOOT:/`, fresh desktop after exit, ordinary Quit and repeat launch |
+| Ejected or replaced system HD, corrupt reload or changed home entry | READY without a reload loop |
+| PrismPaint and CloverTracker on their original internal F32 disks | The editors opened and returned with Esc and F12 respectively. The updated tracker also accepts the legacy exit code |
+| Orbit on its original internal disk | Reached gameplay with sprite and tile layers. Restart is required |
+| Preview cold boot and deterministic input | Boot-order suite passed. Two replays of the HD Square launch produced identical desktop frames at tick 159,000,000 |
 
-The [ROM budget tool](../tools/rom_budget.py) reports 3,062 bytes of padding on the baseline, including one contiguous 2,004-byte gap. The experiment used **376 bytes** of that gap and **10 bytes** of reserved session RAM. It used a private probe on the unassigned `INT 5` vector and a root `BOOT.EXE` return target. These figures cover the fixed-path experiment only. The public trap number, memory offsets and final size remain open. The shipping ROM is unchanged.
-
-**Recommended mechanism for 0.6**
-
-1. Probe a versioned service with a signature. Preserve the [unsupported result](../firmware/irq.inc) for unknown requests. Stock 2.1 keeps the monitor workflow.
-2. Accept a bounded physical path and expected media generation on Core 0. Reject nested requests, open files, pending transfers and invalid arguments before taking over. Derive the desktop device and generation from the last successful launch. Initially require FuryDesk at the root as `BOOT.EXE`.
-3. Reuse [exit cleanup](../firmware/exit.inc) and the [named loader](../firmware/files.inc). Check the mounted target against the requested generation. Arm the return only at [successful launch](../firmware/loader.inc). From takeover onward, a failed load must reach READY because PRAM may already have changed.
-4. On the child's Core 0 `INT 1`, clear the request **before** reloading. Validate the original physical drive and generation, then reload the desktop. On missing or changed media, invalid images or reload failure, stop at READY. Clear pending state on reset and monitor recovery. Leave worker exits and ordinary program exits unchanged.
-5. Start a fresh desktop, restore saved layout and enumerate media again. Tell users before launch that live terminal history and unsaved command lines will be lost. HALT, crashes and programs that never exit require a restart.
-
-**Compatibility work still required.** Test arbitrary qualified paths, stale generations on both drives, file replacement on the same medium, bad pointers, nested calls, resets during transfer and stack usage around IRQ and cue state. Confirm that the last successful launch still drives `RUN` and `BOOT:/`. Check deterministic replay timing and existing programs on stock and extended ROMs. PrismPaint, CloverTracker and games with fixed internal LBAs need their original disks and individual compatibility tests.
+The preview remains separate pending hands-on review. Windows and physical Pi testing remain open.
 
 ## Delivery and review gates
 
@@ -206,7 +224,9 @@ The [ROM budget tool](../tools/rom_budget.py) reports 3,062 bytes of padding on 
 | 0.2 · Windows | Move, resize, raise and close overlapping views. Check exposed pixels against a complete repaint. Exercise dragging offscreen, focus cycling and modal cancellation |
 | 0.3 · Browser | Browse both filesystems, page through holes and long directories, handle duplicate labels and replace a disk mid-list without showing stale entries |
 | 0.4 · Terminals | Reproduce the two-prompt session above. Test independent editing, history, interrupted TYPE, scrollback limits, held keys and window switching |
+| 0.4.1 · GUI performance | Compare incremental frames with full repaints. Measure terminal output, editing, window stacking and dragging with one to four sessions. [Timing results and Core 1 experiment](../demos/furydesk/README.md#gui-timing) |
 | 0.5 · File management | Complete a confirmed copy, rename, mkdir and protected delete from both interfaces. Test full, read-only, corrupt and removed media. Check results offline. This is the first useful standalone desktop |
+| 0.5.1 · Disk access | Change write protection from the host menus. Refresh the drive and folder badge while retaining paths, selection and terminal drafts. Cancel pending file confirmations on a change. |
 | 0.6 · Application launch | Review the versioned service, measure the full implementation and verify the compatibility cases above. Retain the stock monitor workflow |
 | 0.7 · Preferences | Survive reboot, a corrupt slot, disk removal and read-only boot. Confirm the emulator's saved HD and boot order remain independent |
 | 0.8 · SDK | Document the internal widget contract and build a second built-in against it. Package a static toolkit for single-tasking applications. Defer a resident shared library |
@@ -214,4 +234,4 @@ The [ROM budget tool](../tools/rom_budget.py) reports 3,062 bytes of padding on 
 
 **Verification.** Use disposable images, deterministic keyboard and mouse replays and frame captures at named ticks. Check both front and back page coherence, memory guards, closed handles and the absence of faults. Run the native tests and CTest on Mac and Windows, compare replay results and test Pi keyboard, mouse, SD and USB behavior on hardware. Follow [the shipping checklist](../AGENTS.md), keep both libraries in sync through [tools/disks.py](../tools/disks.py) and verify every disk in a clean release build.
 
-**Next implementation step.** Add the 0.4 terminal windows on stock 2.1. Begin with independent prompts, paths, line editing and history. Reuse the browser’s physical volume identities and serialized directory requests for CD and DIR, then add paged TYPE and verify the two-prompt session.
+**Next design review.** Try the launch preview and decide whether to promote its interface. Keep the standard ROM separate while 0.7 adds desktop preferences.

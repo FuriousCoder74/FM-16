@@ -8,6 +8,28 @@ jmp update
 ; Preserve R2:R3 and R6:R7 for title grabs.
 raise_window:
 ld r1,[r10],open_count
+ldi r0,8
+cmp r1,r0
+jl has_room
+; Check membership before shifting a full stack.
+ldi r4,order
+ldi r5,16
+check_member:
+ld r0,[r4]
+cmp r0,r6
+jz member_found
+inc r4
+inc r4
+dec r1
+jnz check_member
+ldi r0,limit_windows
+st r0,[r10],warning
+ldi r0,1
+st r0,[r10],dirty
+ret
+member_found:
+ldi r1,8
+has_room:
 test r1,r1
 jz insert_front
 ld r0,[r10],order
@@ -62,6 +84,17 @@ jmp found_window
 removed:
 ret
 close_window:
+ldi r0,terminals
+cmp r6,r0
+jl remove_open
+ldi r0,folders
+cmp r6,r0
+jge remove_open
+ldi r7,16
+call stop_operation
+ldi r0,0
+st r0,[r6],in_use
+remove_open:
 call remove_window
 ld r0,[r10],open_count
 dec r0
@@ -84,7 +117,7 @@ jmp repaint
 
 ; The menu owns the next press. Outside clicks dismiss without clicking
 ; through to the desktop, including the Quit action.
-; Append currently open folder views to the four fixed menu commands.
+; Append open folders and terminals to the four fixed menu commands.
 .equ menu_count,170
 .equ menu_list,172
 show_menu:
@@ -101,7 +134,7 @@ ld r0,[r2]
 inc r2
 inc r2
 dec r1
-ldi r7,folders
+ldi r7,terminals
 cmp r0,r7
 jl collect_views
 st r0,[r4]
@@ -155,6 +188,7 @@ ldi r7,16
 ld r6,[r6],menu_list
 jmp focus_window
 reset_layout:
+call layout_terms
 call layout_views
 ldi r0,drive_x
 st r0,[r10],drive_win
@@ -237,6 +271,9 @@ inside_window:
 ldi r0,folders
 cmp r6,r0
 jge folder_click
+ldi r0,terminals
+cmp r6,r0
+jge term_click
 ldi r0,22
 sub r9,r0
 cmp r3,r9
@@ -277,6 +314,10 @@ jmp update
 ; A drag changes only the preview until release. Absolute deltas preserve
 ; the grab point when the pointer crosses the screen limits and comes back.
 drag_pointer:
+ldi r0,3
+cmp r4,r0
+jz file_pointer
+ld r0,[r10],held
 ld r6,[r10],order
 ldi r7,16
 ld r1,[r10],start_x
@@ -375,7 +416,12 @@ st r0,[r10],preview
 st r1,[r10],preview+2
 st r4,[r10],preview+4
 st r5,[r10],preview+6
-ldi r0,2
+; A folder job may have finished on this same pass through input.
+; Its repaint already includes the outline.
+ld r0,[r10],dirty
+test r0,r0
+jnz update
+ldi r0,outline_change
 st r0,[r10],dirty
 jmp update
 commit_drag:

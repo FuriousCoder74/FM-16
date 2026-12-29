@@ -5,6 +5,7 @@
 .equ gen_hi,36
 .equ kind,38
 .equ probe_error,40
+.equ medium_changed,42
 
 watch_media:
 ldi r6,volumes
@@ -44,9 +45,6 @@ ret
 
 compare_media:
 push r4
-ld r4,[r6],presence
-cmp r0,r4
-jnz changed
 ld r4,[r6],gen_lo
 cmp r1,r4
 jnz changed
@@ -55,7 +53,22 @@ cmp r2,r4
 jnz changed
 ld r4,[r6],kind
 cmp r3,r4
+jnz changed
+ld r4,[r6],presence
+cmp r0,r4
 jz compared
+; Only the write-protect switch changed. Refresh the ROM descriptor
+; without resetting this medium's open folders, clipboard or terminals.
+xor r4,r0
+push r1
+ldi r1,2
+cmp r4,r1
+pop r1
+jnz changed
+st r0,[r6],presence
+ldi r4,1
+st r4,[r10],rescan
+jmp compared
 changed:
 st r0,[r6],presence
 st r1,[r6],gen_lo
@@ -65,6 +78,7 @@ push r5
 call invalidate_view
 pop r5
 ldi r4,1
+st r4,[r6],medium_changed
 st r4,[r10],rescan
 compared:
 ldi r4,64
@@ -143,6 +157,8 @@ jl scanned
 ld r0,[r10],icons+2
 st r0,[r10],active
 scanned:
+call cancel_changed_files
+call term_media
 ldi r0,1
 st r0,[r10],dirty
 ret

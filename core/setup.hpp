@@ -3,6 +3,13 @@
 #include <optional>
 
 namespace fm {
+// Physical device 0 is the internal floppy, 1..4 are FuryLink slots.
+// The frontend must save any dirty internal image before locking it.
+// Access changes are live only, independent of startup authorization.
+bool canChangeWriteAccess(const Machine &m, int device);
+bool setWriteAccess(Machine &m, int device, bool writable,
+                    const std::filesystem::path &internalPath = {});
+
 // Host-only preferences. No CPU, device runtime state or live capture handles.
 struct Setup {
     struct Image {
