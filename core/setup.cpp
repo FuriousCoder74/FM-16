@@ -276,14 +276,14 @@ std::string Setup::restoreDesktop(Machine &m) const {
 std::string Setup::recordingHeader(Machine &m, std::string_view order) {
     std::ostringstream out;
     out << "# FM16 startup --boot " << order << " filter " << m.reg(OUTPUT_MODE) << '\n';
-    auto f32 = [&](const auto &bytes, bool writable) {
+    auto imageHash = [&](const auto &bytes, bool writable) {
         Tick hash = 14695981039346656037ull;
         for (Byte b : bytes) hash = (hash ^ b) * 1099511628211ull;
         out << (writable ? " rw" : " ro") << " fnv1a64 " << hash;
     };
     if (!m.disk.image.empty()) {
         out << "# internal";
-        f32(m.disk.image,m.disk.writable);
+        imageHash(m.disk.image,m.disk.writable);
         out << '\n';
     }
     Setup setup;
@@ -291,9 +291,13 @@ std::string Setup::recordingHeader(Machine &m, std::string_view order) {
     for (int k=0;k<4;++k) {
         auto &d=m.drives[k];
         out << "# link" << k+1 << " card " << setup.slots[k].card;
-        if (d.type == 1) f32(d.image,d.writable);
-        if (d.type == 2) {
+        if (d.file) {
             out << (d.writable ? " rw" : " ro");
+            Tick hash{};
+            if (d.backingHash(hash)) out << " fnv1a64 " << hash;
+            else out << " unreadable";
+        } else if (d.type) imageHash(d.image,d.writable);
+        if (d.type == 2) {
             std::array<Byte,512> b{};
             if (d.block(0,false,b.data())) out << " serial " << pair(read(&b[52]),read(&b[54]));
         }

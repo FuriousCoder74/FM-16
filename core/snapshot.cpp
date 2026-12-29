@@ -84,15 +84,8 @@ struct Archive {
                 d.file=backing.file;
                 d.path=backing.path;
             }
-            Tick digest=14695981039346656037ull;
-            std::array<Byte,65536> block;
-            auto f=d.file.get();
-            require(!std::fseek(f,0,SEEK_END) && std::ftell(f)==long(d.capacity()*512));
-            require(!std::fseek(f,0,SEEK_SET));
-            for (Addr n=0;n<d.capacity();n+=128) {
-                require(std::fread(block.data(),1,block.size(),f)==block.size());
-                for (Byte b:block) digest=(digest^b)*1099511628211ull;
-            }
+            Tick digest{};
+            require(d.backingHash(digest));
             Tick saved=digest;
             field(saved);
             require(saved==digest);

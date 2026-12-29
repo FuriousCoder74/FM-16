@@ -691,7 +691,9 @@ static NSString *resource(NSString *name) {
     m.record=&inputLog;
     for (int i=0;i<4;++i)
         if (m.cards[i].id) {
-            m.inputEvent("card",i,m.cards[i].id);
+            // Replay mounts supplied images before tick zero. A second card
+            // insertion would discard that mount and change its generation.
+            if (!m.drives[i].type) m.inputEvent("card",i,m.cards[i].id);
             if(m.cards[i].offline)m.inputEvent("line",i,1);
         } else if (m.attached[i]) m.inputEvent(m.samplers[i].installed ? "sampler" : "link",i,1);
     if (m.down[481]) m.inputEvent("key",481,1);

@@ -105,10 +105,19 @@
         return 4;
     // Change priority, override it once, then use the same mounted disk.
     NSMenu *startup = [[NSApp.mainMenu itemWithTitle:@"Hardware"].submenu itemWithTitle:@"Startup Order"].submenu;
+    // Exercise real menu persistence without reading the user's preferences.
+    auto temporary = std::filesystem::temp_directory_path()/NSUUID.UUID.UUIDString.UTF8String;
+    setupPath = temporary/"setup.txt";
     [startup performActionForItemAtIndex:3];
     if (bootOrder.text() != "internal,link2") return 80;
     [[startup itemWithTitle:@"Try First"].submenu performActionForItemAtIndex:2];
     if (bootOrder.text() != "link2,internal") return 81;
+    auto savedSetup = Setup::load(setupPath,{});
+    if (savedSetup.boot.text() != bootOrder.text() || !savedSetup.slots[2].card) return 83;
+    Setup::reset(setupPath);
+    std::filesystem::remove(setupPath);
+    std::filesystem::remove(temporary);
+    setupPath.clear();
     [self restartReady:nil];
     screen->machine->run(45000000);
     if (screen->machine->fetchedProgram || !screen->machine->cpu[0].blocked ||

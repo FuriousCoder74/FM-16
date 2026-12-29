@@ -62,7 +62,13 @@ with TemporaryDirectory() as tmp:
     make_hd(root/'badfat', 105, 'fat')
     subprocess.run([sys.argv[1], root], check=True)
     cli = [sys.argv[2], 'furyos.bin', '58000000', '--link2', root/'two', '--boot']
-    output = subprocess.check_output(cli + ['internal,link2', '--require', 'pram'], text=True)
+    recording = root/'startup.events'
+    startup = cli + ['internal,link2', '--require', 'pram']
+    output = subprocess.check_output(startup + ['--record', recording], text=True)
+    header = recording.read_text()
+    assert '--boot internal,link2' in header and '# link2 card 9 ro fnv1a64 ' in header
+    assert ' serial ' in header and str(root) not in header
+    assert subprocess.check_output(startup + ['--replay', recording], text=True) == output
     assert output.split(' regs ')[1].split()[7] == '66', output
     for order in ('', 'link0', 'internal,', 'link2,link2', 'ready,link1', 'SYSTEM'):
         result = subprocess.run(cli + [order], capture_output=True, text=True)
