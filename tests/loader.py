@@ -25,13 +25,13 @@ def fragmented_hd(path, exe):
         blocks = list(range(3, 3 + (len(exe) + size - 1) // size))
         # Cross a FAT page and the high LBA boundary, then seek back.
         blocks[len(blocks)//2] = furyfs2.LIMIT - 1
-        disk.RECORD.pack_into(image, furyfs2.offset(2), b'LARGE.EXE', 0, 0, 3, len(exe))
+        disk.RECORD.pack_into(image, furyfs2.offset(2), b'BOOT.EXE', 0, 0, 3, len(exe))
         for i, (current, link) in enumerate(zip(blocks, blocks[1:] + [disk.END])):
             disk.LINK.pack_into(image, 512 + 2 * current, link)
             data = exe[i*size:(i+1)*size]
             start = furyfs2.offset(current)
             image[start:start+len(data)] = data
-        assert furyfs2.contents(image, furyfs2.tree(image)['LARGE.EXE']) == exe
+        assert furyfs2.contents(image, furyfs2.tree(image)['BOOT.EXE']) == exe
 
 
 with TemporaryDirectory() as tmp:
@@ -81,6 +81,7 @@ with TemporaryDirectory() as tmp:
     run('diskload')
     fragmented_hd(hd, exe)
     run('hd', hd)
+    run('cold', hd)
 
     # Move the source boundary by one byte to force both scratch edges.
     parts[1:3] = [('DRAM', 1, pattern(48*1024 - 1)), ('VRAM', 3, pattern(256*1024 + 1))]

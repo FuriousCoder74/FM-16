@@ -1,5 +1,5 @@
 // Check SDK-generated fixtures after the real ROM has finished loading them.
-#include "machine.hpp"
+#include "boot_order.hpp"
 #include <algorithm>
 #include <iostream>
 using namespace fm;
@@ -19,12 +19,15 @@ int main(int argc, char **argv) {
             m.key(c, false);
         }
     };
-    if (mode == "hd") {
+    if (mode == "hd" || mode == "cold") {
         m.installCard(1, Machine::FuryDrive);
         m.drives[1].model = 2;
         CHECK(argc == 4 && m.mountDrive(1, std::filesystem::path(argv[3]), false));
-        m.run(45000000);
-        command("RUN LINK2:/LARGE.EXE");
+        if (mode == "cold") BootOrder::parse("internal,link2").apply(m);
+        else {
+            m.run(45000000);
+            command("RUN LINK2:/BOOT.EXE");
+        }
     } else if (mode == "diskload") {
         CHECK(m.mount(image, false));
         m.schedule({Input::Key, 0, 481, 1, 0});

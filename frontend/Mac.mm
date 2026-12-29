@@ -1,4 +1,5 @@
 #include "debug.hpp"
+#include "boot_order.hpp"
 #include "empty_disk.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <AppKit/AppKit.h>
@@ -293,6 +294,7 @@ static NSString *resource(NSString *name) {
     NSPanel *inspector;
     NSTextField *registers;
     bool paused;
+    BootOrder bootOrder;
     std::ostringstream inputLog;
     NSURL *logURL;
     Word outputMode;
@@ -324,10 +326,18 @@ static NSString *resource(NSString *name) {
     item.target = self;
     return item;
 }
+- (NSString *)bootDevice:(NSInteger)index {
+    return index ? [NSString stringWithFormat:@"FuryLink %ld HD-256", (long)index] : @"Internal F32";
+}
+- (void)toggleBoot:(NSMenuItem *)item { bootOrder.toggle(Byte(item.tag)); }
+- (void)firstBoot:(NSMenuItem *)item { bootOrder.first(Byte(item.tag)); }
+- (void)internalBoot:(id)sender { bootOrder = BootOrder{}; }
+- (void)monitorBoot:(id)sender { bootOrder = BootOrder::parse("ready"); }
 - (void)menus {
     NSApp.mainMenu = [NSMenu new];
     NSMenu *app = [self menu:@"FM-16"];
     [self item:app title:@"Restart FM-16" action:@selector(restart:) key:@"r"];
+    [self item:app title:@"Restart to READY Once" action:@selector(restartReady:) key:@""];
     [self item:app title:@"Shut Down FM-16" action:@selector(shutdown:) key:@"q"];
     NSMenu *disk = [self menu:@"Disk"];
     mountedDisk = [disk addItemWithTitle:@"" action:nil keyEquivalent:@""];
@@ -350,6 +360,18 @@ static NSString *resource(NSString *name) {
         [self item:item.submenu title:@"Install Mono Sampler…" action:@selector(installSampler:) key:@""].tag = i;
         [self cardMenus:item.submenu port:i];
     }
+    NSMenuItem *boot = [self item:hw title:@"Startup Order" action:nil key:@""];
+    boot.submenu = [[NSMenu alloc] initWithTitle:boot.title];
+    [boot.submenu addItemWithTitle:@"Checked drives run in numbered order" action:nil keyEquivalent:@""];
+    for (int i = 0; i <= 4; ++i)
+        [self item:boot.submenu title:[self bootDevice:i] action:@selector(toggleBoot:) key:@""].tag=i;
+    [boot.submenu addItem:NSMenuItem.separatorItem];
+    NSMenuItem *first = [self item:boot.submenu title:@"Try First" action:nil key:@""];
+    first.submenu = [[NSMenu alloc] initWithTitle:first.title];
+    for (int i = 0; i <= 4; ++i)
+        [self item:first.submenu title:[self bootDevice:i] action:@selector(firstBoot:) key:@""].tag=i;
+    [self item:boot.submenu title:@"Internal Only" action:@selector(internalBoot:) key:@""];
+    [self item:boot.submenu title:@"Always Start at READY" action:@selector(monitorBoot:) key:@""];
     [self item:hw title:@"Keypad Controls Joystick 2" action:@selector(toggleKeypad:) key:@""];
     NSMenu *keyboard = [self menu:@"Keyboard"];
     for (int i = 0; i < 12; ++i)
@@ -388,6 +410,18 @@ static NSString *resource(NSString *name) {
     screen->machine->reg(OUTPUT_MODE)=outputMode;
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action == @selector(toggleBoot:)) {
+        int rank = bootOrder.priority(Byte(item.tag));
+        NSString *name = [self bootDevice:item.tag];
+        item.title = rank ? [NSString stringWithFormat:@"%d. %@", rank, name] : name;
+        item.state = rank ? NSControlStateValueOn : NSControlStateValueOff;
+        return YES;
+    }
+    if (item.action == @selector(monitorBoot:) || item.action == @selector(internalBoot:)) {
+        bool selected = bootOrder.text() == (item.action == @selector(monitorBoot:) ? "ready" : "internal");
+        item.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
+        return YES;
+    }
     if (item.action==@selector(addCard:))return !screen->machine->attached[item.tag%4];
     if (item.tag>=0 && item.tag<4) {
         auto &c=screen->machine->cards[item.tag];
@@ -599,8 +633,9 @@ static NSString *resource(NSString *name) {
         [self warning:@"Choose a new recording filename."];
         return;
     }
-    [self restart:nil];
+    if (![self restartWithMonitor:NO]) return;
     logURL=panel.URL;
+    if (bootOrder.text() != "internal") inputLog << "# --boot " << bootOrder.text() << "\n";
     auto &m=*screen->machine;
     m.record=&inputLog;
     for (int i=0;i<4;++i)
@@ -610,7 +645,10 @@ static NSString *resource(NSString *name) {
         } else if (m.attached[i]) m.inputEvent(m.samplers[i].installed ? "sampler" : "link",i,1);
     if (m.down[481]) m.inputEvent("key",481,1);
 }
-- (void)restart:(id)sender {
+- (void)restart:(id)sender { [self restartWithMonitor:NO]; }
+- (void)restartReady:(id)sender { [self restartWithMonitor:YES]; }
+- (BOOL)restartWithMonitor:(BOOL)monitor {
+    if (screen->machine && ![self flush]) return NO;
     [self saveControls];
     paused=false;
     [self stopSampler];
@@ -646,14 +684,17 @@ static NSString *resource(NSString *name) {
         }
         if (inputDevice) fresh->installSampler(inputPort);
     }
-    if (NSEvent.modifierFlags & NSEventModifierFlagShift)
-        fresh->key(481, true);
+    bool shift = NSEvent.modifierFlags & NSEventModifierFlagShift;
+    if (monitor || shift || bootOrder.text() != "internal")
+        bootOrder.apply(*fresh, monitor || shift);
+    if (shift) fresh->key(481, true);
     screen->machine = std::move(fresh);
     [self resetDebug:YES];
     screen->pointerX = screen->pointerY = 0;
     [screen refreshCursor];
     [screen syncPointer];
     [player stop];
+    return YES;
 }
 - (void)frame:(NSTimer *)timer {
     auto &m = *screen->machine;

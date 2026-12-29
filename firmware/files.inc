@@ -854,6 +854,7 @@ fs_run:
 call fs_open
 run_mounted:
 call fs_require
+run_entry:
 call fs_chain
 ld r0,[r6],file_size
 ldi r1,511

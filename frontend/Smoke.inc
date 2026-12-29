@@ -103,7 +103,18 @@
     if (!path || mountedDisk.hidden || mountedDisk.enabled ||
         ![mountedDisk.title isEqualToString:@"Orbit.f32"] || ![diskMenu itemAtIndex:3].enabled)
         return 4;
+    // Change priority, override it once, then use the same mounted disk.
+    NSMenu *startup = [[NSApp.mainMenu itemWithTitle:@"Hardware"].submenu itemWithTitle:@"Startup Order"].submenu;
+    [startup performActionForItemAtIndex:3];
+    if (bootOrder.text() != "internal,link2") return 80;
+    [[startup itemWithTitle:@"Try First"].submenu performActionForItemAtIndex:2];
+    if (bootOrder.text() != "link2,internal") return 81;
+    [self restartReady:nil];
+    screen->machine->run(45000000);
+    if (screen->machine->fetchedProgram || !screen->machine->cpu[0].blocked ||
+        bootOrder.text() != "link2,internal") return 82;
     [self restart:nil];
+    [self internalBoot:nil];
     auto &m = *screen->machine;
     m.run(46000000);
     if (m.cpu[0].pc >= 0x40000 || m.cpu[0].fault || !m.attached[2])

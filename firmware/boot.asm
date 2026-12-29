@@ -1,5 +1,6 @@
 .section ROM
 jmp boot
+.include "startup.inc"
 .org 0xf00100
 .include "vectors.inc"
 .org 0xf00500
@@ -149,16 +150,7 @@ call glyph
 call newline
 call newline
 pop r2
-ld r0,[r12],MEDIA-MODEL
-ldi r1,0
-cmp r0,r1
-jz absent
-ldi r0,481
-st r0,[r12],KEY_INDEX-MODEL
-ld r0,[r12],KEY_DOWN-MODEL
-or r0,r2
-jnz ready
-jmp diskload
+jmp startup
 absent:
 ldi r10,nodisk&65535
 call print
@@ -536,6 +528,7 @@ invalid: .string "DISK ERROR OR UNSUPPORTED BOOT IMAGE."
 .include "drive.inc"
 .org 0xf02000
 .include "storage.inc"
+.include "autoboot.inc"
 .org 0xf02c80
 .include "assets.inc"
 .org 0xf05e00

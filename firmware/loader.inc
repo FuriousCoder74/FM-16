@@ -437,6 +437,7 @@ st r0,[r12],TOKEN-MODEL
 st r0,[r12],CHANNEL-MODEL
 ldi r2,session
 ldi r3,19
+call startup_commit
 ldi r4,0x4616
 st r4,[r2]
 ld r4,[r2],volume
@@ -483,18 +484,23 @@ st r0,[r12],PROTECT-MODEL
 ldi r0,0
 st r0,[r12],TOKEN-MODEL
 st r0,[r12],CHANNEL-MODEL
-call disk_buzz
-ld r0,[r12],MEDIA-MODEL
-ldi r1,0
-cmp r0,r1
-jz absent
-ldi r10,invalid&65535
-jmp report
+jmp disk_report
 find_boot:
 pop r9
 pop r8
 ldi r6,session
 ldi r7,19
+call set_boot_name
+; The fallback must resolve the same medium as the fast path.
+ld r0,[r6],volume
+push r0
+call mount_selected
+pop r0
+ld r1,[r6],volume
+cmp r0,r1
+jnz disk_error
+jmp run_mounted
+set_boot_name:
 ldi r0,2
 st r0,[r6],cwd
 ldi r2,record&65535
@@ -513,15 +519,7 @@ dec r1
 jnz boot_name
 ldi r10,name_copy
 ldi r11,19
-; The fallback must resolve the same medium as the fast path.
-ld r0,[r6],volume
-push r0
-call mount_selected
-pop r0
-ld r1,[r6],volume
-cmp r0,r1
-jnz disk_error
-jmp run_mounted
+ret
 sector:
 push r2
 push r3

@@ -37,9 +37,9 @@ The [packer](../sdk/boot.py), [internal loader](../firmware/loader.inc), [named-
 
 ## B. Boot policy · points 4–5
 
-The [current startup path](../firmware/boot.asm) selects only the internal drive. [Qualified RUN](../tests/furydrive.py) already reads an executable from an HD. Reuse that filesystem and validation path. Keep boot selection in the ROM so the same guest logic runs on every platform.
+The [ROM startup path](../firmware/autoboot.inc) selects physical devices and shares the filesystem and validation path with qualified `RUN`. The internal drive remains the default on all platforms.
 
-1. The host restores eligible devices and media before the first CPU tick. Supply an ordered list of physical IDs through a small versioned, one-use reset record in existing DRAM. Proposed location is 16 bytes at `0x10FF00`, subject to the startup memory audit. Include magic, version, length, mode, count and up to five unique IDs. Pass no paths or permissions. Consume and clear it before loading guest segments. A missing or malformed record selects legacy internal-only behavior. A valid monitor-only setting skips all media.
+1. The host restores eligible devices and media before the first CPU tick. Supply an ordered list of physical IDs through a small versioned, one-use reset record in existing DRAM. The record occupies 16 bytes at `0x10FF00` and is consumed after POST. Include magic, version, length, mode, count and up to five unique IDs. Pass no paths or permissions. Consume and clear it before loading guest segments. A missing or malformed record selects legacy internal-only behavior. A valid monitor-only setting skips all media.
 2. Preserve POST, the chime and Shift bypass. Latch Shift across a machine restart on every frontend. Provide a one-time **Boot to READY** action where keyboard timing is awkward. Neither override changes saved order.
 3. Try only listed devices, in order, ending at `READY.`. Device 0 means internal F32. IDs 1–4 require an installed HD-256 in that physical slot. Never select a drive by its label alone. Offer **Internal first** when a user enables a startup HD. HD first and HD only are explicit alternatives.
 4. On success, set the launch volume, root working directory, media generation and last-program record just as for a qualified launch. Pin `BOOT:/` and bare `RUN` to that launch. Keep `DISKLOAD` internal-only, qualified `RUN` explicit, and monitor `RESET` a console operation. Inserting media at the prompt never starts code.
@@ -103,7 +103,7 @@ Primary integration points include [firmware](../firmware/), [SDK](../sdk/), [dr
 
 ## First implementation checkpoint
 
-Points 1–3 are implemented on the development branch. The [executable format](FuryOS.md#image-layout-and-tools) and [SDK options](FurySDK.md#larger-executables) are available for testing. The next milestone is ordered boot selection. A qualified HD launch still requires a monitor command. The reset record, settings schema and file service ABI remain provisional.
+Points 1–3 are implemented on the development branch. The [executable format](FuryOS.md#image-layout-and-tools) and [SDK options](FurySDK.md#larger-executables) are available for testing. The following checkpoint adds ordered boot selection. The settings schema and file service ABI remain provisional.
 
 | Measurement | main at `c026464` | v2 loader |
 |---|---:|---:|
@@ -117,4 +117,20 @@ Reproduce the map and timings with `python3 tools/rom_budget.py --build build/fu
 
 **ROM and workspace.** The increase of 286 bytes covers both launch paths. They share validation and transfers. Large internal files use the existing FAT walker. The small contiguous loader still avoids a full mount. The two words at session offsets 40 and 42 cache the cluster and its starting sector during launch. Header and edge buffers remain at `0x110000` and `0x110200`. The temporary register saves around entry validation and fallback mount each use one word at separate times. The existing ROM stack, MMIO and hardware limits are unchanged.
 
-**Remaining budget.** Plan to use the 446-byte gap before the assets and the 400-byte tail for startup policy, then measure again. A 16-byte reset record in low DRAM must be consumed before any guest preload. Host preferences require no ROM storage. For the file API, reuse the monitor's operations and FAT buffers. The monitor code from `FS_RENAME` through the start of `RUN_MOUNTED` alone spans 898 bytes, so copying those routines would consume most of the remaining space. Measure the shared implementation and stack before freezing the ABI. If needed, the 4,096-byte font contains only 24 distinct eight-byte rows. A 512-byte row index and 192-byte table would recover 3,392 bytes before decoder costs. That option requires timing checks and coordination with tools reading the font. It has not been applied. The fit of all remaining services is still unproven. A larger ROM or a graphical environment requires a separate decision.
+**Remaining budget.** The startup routines use padding before the vector table and assets. A 16-byte reset record in low DRAM must be consumed before any guest preload. Host preferences require no ROM storage. For the file API, reuse the monitor's operations and FAT buffers. The monitor code from `FS_RENAME` through the start of `RUN_MOUNTED` alone spans 898 bytes, so copying those routines would consume most of the remaining space. Measure the shared implementation and stack before freezing the ABI. If needed, the 4,096-byte font contains only 24 distinct eight-byte rows. A 512-byte row index and 192-byte table would recover 3,392 bytes before decoder costs. That option requires timing checks and coordination with tools reading the font. It has not been applied. The fit of all remaining services is still unproven. A larger ROM or a graphical environment requires a separate decision.
+
+## Ordered boot checkpoint
+
+Points 4–5 now support [session startup order](FuryOS.md#startup-and-recovery) in the desktop and Pi menus and on the CLI. Points 6 and 8 will add explicit media bindings and persistent preferences. Point 7 remains pending. No host path or permission is part of the boot record.
+
+| Byte offsets | Contents |
+|---|---|
+| 0–3 | ASCII `FMBO` |
+| 4–5 | Version 1 and length 16, one byte each |
+| 6–7 | Mode and count. Mode 0 accepts 1–5 devices. Mode 1 requires a zero count and selects the monitor. |
+| 8–12 | Unique byte IDs in priority order. 0 means internal. 1–4 select physical HD slots. Unused bytes are zero. |
+| 13–15 | Reserved zero |
+
+The [host writer](../core/boot_order.hpp) runs before the first tick. The [ROM reader](../firmware/startup.inc) copies and clears the record before testing any candidate. The POST probes use offset `0x3800` in each 16 KiB block, clear of this record. The private copy occupies `0x13FCD6–0x13FCE5`. The last word becomes the search index after validation. The next word holds the current error message address until handoff or return to the prompt. The ROM uses 32,060 bytes with 708 bytes of explicit padding and a largest gap of 400 bytes. With default startup, the first prompt loop takes 41,728,627 ticks and Diagnostics reaches PC zero at 44,743,761 ticks.
+
+The [boot tests](../tests/boot_order.cpp) cover order reversal, two identically labelled HDs, disabled and ineligible devices, missing boot files, malformed records, Shift, corrupt media, media replacement, `BOOT:/`, repeat launch and `DISKLOAD`. The [loader tests](../tests/loader.py) also cold-boot the fragmented 560 KiB guest with the internal drive empty.

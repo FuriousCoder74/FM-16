@@ -1,6 +1,7 @@
 #define NOMINMAX
 #define UNICODE
 #include "machine.hpp"
+#include "boot_order.hpp"
 #include "empty_disk.hpp"
 #include <windows.h>
 #include <windowsx.h>
@@ -18,7 +19,10 @@ namespace fs = std::filesystem;
 std::unique_ptr<Machine> machine;
 std::vector<Byte> rom;
 int pointerX, pointerY;
-enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank };
+enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank, RestartReady, InternalOnly, MonitorOnly };
+constexpr int bootToggle = 20, bootFirst = 30;
+BootOrder bootOrder;
+HMENU bootMenu;
 fs::path mounted;
 bool paused;
 
@@ -81,6 +85,22 @@ void refreshPort(int port) {
     ModifyMenuW(menu, line, MF_BYCOMMAND | MF_STRING | (card.id && card.id!=Machine::FuryDrive ? MF_ENABLED : MF_GRAYED), line, action);
 }
 
+std::wstring bootDevice(int id) {
+    return id ? L"FuryLink " + std::to_wstring(id) + L" HD-256" : L"Internal F32";
+}
+
+void refreshStartup() {
+    for (int id = 0; id <= ports; ++id) {
+        int rank = bootOrder.priority(Byte(id));
+        auto title = bootDevice(id);
+        if (rank) title = std::to_wstring(rank) + L". " + title;
+        ModifyMenuW(bootMenu, bootToggle + id, MF_BYCOMMAND | MF_STRING |
+                    (rank ? MF_CHECKED : MF_UNCHECKED), bootToggle + id, title.c_str());
+    }
+    CheckMenuItem(bootMenu, InternalOnly, bootOrder.text() == "internal" ? MF_CHECKED : MF_UNCHECKED);
+    CheckMenuItem(bootMenu, MonitorOnly, bootOrder.text() == "ready" ? MF_CHECKED : MF_UNCHECKED);
+}
+
 void addHardwareMenu(HMENU bar) {
     hardware = CreatePopupMenu();
     for (int port = 0; port < ports; ++port) {
@@ -96,6 +116,19 @@ void addHardwareMenu(HMENU bar) {
         AppendMenuW(hardware, MF_POPUP, UINT_PTR(menu), L"FuryLink");
         refreshPort(port);
     }
+    bootMenu = CreatePopupMenu();
+    auto first = CreatePopupMenu();
+    for (int id = 0; id <= ports; ++id) {
+        AppendMenuW(bootMenu, MF_STRING, bootToggle + id, bootDevice(id).c_str());
+        AppendMenuW(first, MF_STRING, bootFirst + id, bootDevice(id).c_str());
+    }
+    AppendMenuW(bootMenu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(bootMenu, MF_POPUP, UINT_PTR(first), L"Try First");
+    AppendMenuW(bootMenu, MF_STRING, InternalOnly, L"Internal Only");
+    AppendMenuW(bootMenu, MF_STRING, MonitorOnly, L"Always Start at READY");
+    AppendMenuW(bootMenu, MF_STRING, RestartReady, L"Restart to READY Once");
+    refreshStartup();
+    AppendMenuW(hardware, MF_POPUP, UINT_PTR(bootMenu), L"Startup Order");
     AppendMenuW(bar, MF_POPUP, UINT_PTR(hardware), L"&Hardware");
 }
 
@@ -192,7 +225,7 @@ std::vector<Byte> readImage(const fs::path &path, size_t limit) {
     return bytes;
 }
 
-void restart() {
+void restart(bool ready = false) {
     auto fresh = std::make_unique<Machine>();
     fresh->load(rom);
     if (machine && !machine->disk.image.empty())
@@ -209,6 +242,8 @@ void restart() {
             fresh->cards[port].raster = card.raster;
         }
     }
+    bool shift = GetKeyState(VK_SHIFT) < 0;
+    if (ready || shift || bootOrder.text() != "internal") bootOrder.apply(*fresh, ready || shift);
     machine = std::move(fresh);
     pointerX = pointerY = 0;
 }
@@ -308,9 +343,18 @@ Word translate(WPARAM key) {
 LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_INITMENU:
+        refreshStartup();
         for (int k=0;k<ports;k++) refreshPort(k);
         return 0;
     case WM_COMMAND:
+        if (LOWORD(w) >= bootToggle && LOWORD(w) <= bootToggle + ports) {
+            bootOrder.toggle(Byte(LOWORD(w) - bootToggle));
+            return 0;
+        }
+        if (LOWORD(w) >= bootFirst && LOWORD(w) <= bootFirst + ports) {
+            bootOrder.first(Byte(LOWORD(w) - bootFirst));
+            return 0;
+        }
         if (LOWORD(w) >= hardwareBase && LOWORD(w) < commandFor(ports, 0)) {
             hardwareCommand(LOWORD(w) - hardwareBase);
             return 0;
@@ -353,9 +397,12 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
             paused = !paused;
             CheckMenuItem(GetMenu(window), Pause, paused ? MF_CHECKED : MF_UNCHECKED);
             return 0;
+        case InternalOnly: bootOrder = BootOrder{}; return 0;
+        case MonitorOnly: bootOrder = BootOrder::parse("ready"); return 0;
+        case RestartReady:
         case Restart:
             if (!flush(window)) return 0;
-            restart();
+            restart(LOWORD(w) == RestartReady);
             paused = false;
             CheckMenuItem(GetMenu(window), Pause, MF_UNCHECKED);
             return 0;
@@ -419,10 +466,17 @@ bool hardwareSmoke(HWND window) {
         select(i, loopback);
     }
     if (ticks != machine->ticks) return false;
+    SendMessageW(window, WM_COMMAND, bootToggle + 2, 0);
+    SendMessageW(window, WM_COMMAND, bootFirst + 2, 0);
+    SendMessageW(window, WM_COMMAND, RestartReady, 0);
+    machine->run(45000000);
+    if (machine->fetchedProgram || !machine->cpu[0].blocked || bootOrder.text() != "link2,internal")
+        return false;
     // Diagnostics probes all four loopbacks after a real reboot.
     SendMessageW(window, WM_COMMAND, Restart, 0);
     machine->run(48000000);
     if (machine->cpu[0].r[6] != 15 || machine->cpu[0].r[7] != 0x600d) return false;
+    SendMessageW(window, WM_COMMAND, InternalOnly, 0);
     constexpr Word mixed[] = {Machine::Modem, Machine::Printer, Machine::Scanner, Machine::Camera};
     for (int i = 0; i < ports; ++i) select(i, mixed[i]);
     select(1, toggleLine);

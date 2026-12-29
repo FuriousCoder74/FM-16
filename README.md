@@ -12,9 +12,9 @@ Race in [Apex Circuit](demos/apex/README.md), a pseudo-3D racer drawn by Prism's
 
 Adventure in [Sunstone](demos/sunstone/README.md), a top-down quest through an overworld and five dungeons to mend a broken sun: `build/Sunstone.f32`.
 
-## FuryOS 2.0 storage
+## FuryOS 2.1 storage and startup
 
-Open **Hardware → FuryLink 1** and install **FuryDrive F32**. In a second free slot install **FuryDrive HD-256**. Insert a 32 MiB `.f32` and a 256 MiB `.f256` through the respective slot menus. On Mac, **New FuryDrive Image…** creates a formatted working disk. Type `VOLUMES` at READY. The internal drive remains the cold-boot device.
+Open **Hardware → FuryLink 1** and install **FuryDrive F32**. In a second free slot install **FuryDrive HD-256**. Insert a 32 MiB `.f32` and a 256 MiB `.f256` through the respective slot menus. On Mac, **New FuryDrive Image…** creates a formatted working disk. Type `VOLUMES` at READY. The internal drive remains the default. To boot a hard drive containing a root `BOOT.EXE`, enable its slot under **Hardware → Startup Order** and restart. See [startup and recovery](docs/FuryOS.md#startup-and-recovery) for drive priority, one-time overrides and an HD example.
 
 See [FuryOS commands](docs/FuryOS.md#working-with-several-disks) for copying and running files and [image tools](docs/FurySDK.md#furydrive-images) for creating a hard drive on any platform.
 

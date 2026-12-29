@@ -106,7 +106,16 @@ The image includes every disk the desktop release ships, as listed in [tools/dis
 - `pi_saver` (`tests/saver.cpp`) drives the saver with simulated SD card failures: errors at open, mid-write (a torn save) and at fsync; repeated failures then recovery; a vanished file; and snapshots queued behind a failing write. It checks that nothing is reported saved until it is, and that a retry rewrites every changed block. It also passes under ThreadSanitizer: `c++ -std=c++20 -fsanitize=thread -Ipi/src pi/tests/saver.cpp -o build-pi/saver_tsan && build-pi/saver_tsan`.
 - `pi_input` (`tests/held.cpp`) checks that unplugging, resynchronizing or sharing a key across devices never leaves a key or button held.
 
-### Determinism
+### FuryOS startup order
+
+Install a FuryDrive HD-256 and insert a bootable image under **FuryLink
+Hardware**. In **Settings → Startup Order**, press Enter to toggle a drive
+or Right to try it first. The numbered order applies to FM-16 reboots
+for this session. Choose **Restart to READY Once** or hold Shift on reboot
+to bypass the order. A library selection launches the chosen disk once
+without changing that order. See [the bootable HD example](../docs/FuryOS.md#make-a-bootable-hd).
+
+## Determinism
 
 `tests/determinism.suite` lists 38 scenarios (16 in the quick tier). Each one hashes the complete machine state (CPUs, memory, pipes, DMA, video, Clover, FuryLink and, for writable disks, the disk image) and every audio sample at regular checkpoints. Together they cover:
 

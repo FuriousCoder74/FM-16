@@ -2,6 +2,7 @@
 // starts this same file again as the emulator ("fm16").
 // machine.hpp first: its register names (KEY_DOWN) must parse before Linux key macros exist.
 #include "machine.hpp"
+#include "boot_order.hpp"
 #include "empty_disk.hpp"
 #include "audio.hpp"
 #include "bluetooth.hpp"
@@ -210,7 +211,8 @@ private:
     std::string afterSaveLabel;
 
     // Input state
-    bool ctrl = false, alt = false;
+    bool ctrl = false, alt = false, leftShift = false, rightShift = false;
+    BootOrder bootOrder;
     std::map<int, Word> held;  // physical key -> guest key delivered on press
     std::map<int, bool> eaten; // shortcut keys whose release must stay with the host
     std::uint16_t pads[2]{}, keypad = 0, published[2]{0xffff, 0xffff};
@@ -223,7 +225,7 @@ private:
     bool pointerChanged = false, keypadJoystick = false, showSpeed = false, logKeys = false;
 
     // Menus
-    enum class Screen { None, Main, Library, Ports, Bluetooth, Settings, Confirm, SaveFailed } screen = Screen::None;
+    enum class Screen { None, Main, Library, Ports, Bluetooth, Settings, Startup, Confirm, SaveFailed } screen = Screen::None;
     Menu menu;
     std::vector<std::string> libraryPaths;
     std::function<void()> confirmed;
@@ -239,7 +241,8 @@ private:
     double meterStart = 0;
     int meterFrames = 0, speed = 100;
 
-    void restart();
+    void restart(bool monitor = false, bool libraryDisk = false);
+    void reboot(bool monitor = false);
     bool flush(bool wait);
     void whenSaved(const std::string &label, std::function<void()> action);
     void showSaveFailed();
@@ -274,7 +277,18 @@ private:
     }
 };
 
-void App::restart() {
+void App::reboot(bool monitor) {
+    if (!flush(true)) {
+        say(driveError.empty() ? "save failed, reboot cancelled" : driveError);
+        return;
+    }
+    restart(monitor);
+    paused = false;
+    open(Screen::None);
+    say("rebooted");
+}
+
+void App::restart(bool monitor, bool libraryDisk) {
     auto fresh = std::make_unique<Machine>();
     fresh->load(rom);
     if (machine && !machine->disk.image.empty())
@@ -291,6 +305,8 @@ void App::restart() {
             fresh->cards[port].raster = card.raster;
         }
     }
+    bool ready = monitor || leftShift || rightShift;
+    if (ready || (!libraryDisk && bootOrder.text() != "internal")) bootOrder.apply(*fresh, ready);
     machine = std::move(fresh);
     pointerX = pointerY = 0;
     published[0] = published[1] = 0xffff;
@@ -411,7 +427,8 @@ void App::launch(const std::string &path) {
     }
     if (path.empty()) ejectNow();
     else if (!mountDisk(target, writable)) return;
-    restart();
+    // Picking a library disk overrides the order for this launch only.
+    restart(path.empty(), true);
     paused = false;
 }
 
@@ -421,7 +438,7 @@ void App::quitToLibrary() {
     whenSaved("quit", [this] {
         auto left = mountedName;
         ejectNow();
-        restart();
+        restart(true);
         paused = false;
         if (!left.empty()) log("quit %s to library", left.c_str());
         open(Screen::Library);
@@ -505,7 +522,7 @@ bool App::shortcut(int code) {
     switch (code) {
     case KEY_O: open(Screen::Library); return true;
     case KEY_Q: quitToLibrary(); return true;
-    case KEY_R: flush(false); restart(); paused = false; say("rebooted"); return true;
+    case KEY_R: reboot(); return true;
     case KEY_E: whenSaved("unmount", [this] { ejectNow(); say("disk unmounted"); }); return true;
     case KEY_N: blankDisk(); return true;
     case KEY_P: paused = !paused; say(paused ? "paused" : "running"); return true;
@@ -515,6 +532,8 @@ bool App::shortcut(int code) {
 
 void App::onKey(int code, bool down) {
     if (logKeys) log("key %d %s", code, down ? "down" : "up");
+    if (code == KEY_LEFTSHIFT) leftShift = down;
+    if (code == KEY_RIGHTSHIFT) rightShift = down;
     if (code == KEY_LEFTCTRL || code == KEY_RIGHTCTRL) ctrl = down;
     if (code == KEY_LEFTALT || code == KEY_RIGHTALT) alt = down;
     // A shortcut's release belongs to the host even if a menu opened meanwhile.
@@ -682,11 +701,24 @@ void App::open(Screen s) {
         snprintf(volume, sizeof volume, "volume: %d", int(settings.number("volume", 100)));
         menu.items = {volume, std::string("show speed: ") + (showSpeed ? "on" : "off"),
                       std::string("keypad joystick 2: ") + (keypadJoystick ? "on" : "off"),
-                      "audio: " + audio.description, "video: " + display->description};
+                      "startup order", "audio: " + audio.description, "video: " + display->description};
         menu.footer = "left right change   esc back";
         menu.message = "edit fm16/fm16.txt for more";
         break;
     }
+    case Screen::Startup:
+        menu.title = "startup order";
+        for (int id = 0; id <= ports; ++id) {
+            int rank = bootOrder.priority(Byte(id));
+            std::string device = id ? "furylink " + std::to_string(id) + " hd-256" : "internal f32";
+            menu.items.push_back((rank ? std::to_string(rank) + ". " : "-  ") + device);
+        }
+        menu.items.push_back("internal only");
+        menu.items.push_back("always start at ready");
+        menu.items.push_back("restart to ready once");
+        menu.message = bootOrder.text() == "ready" ? "monitor only" : "try numbered drives in order";
+        menu.footer = "enter toggle   right try first   esc back";
+        break;
     case Screen::Confirm:
     case Screen::SaveFailed:
         break;
@@ -758,6 +790,7 @@ void App::menuKey(int code) {
             afterSave = nullptr;
             open(Screen::None);
         }
+        else if (screen == Screen::Startup) open(Screen::Settings);
         else if (screen == Screen::Confirm) open(confirmReturn == Screen::None ? Screen::None : confirmReturn);
         else open(Screen::Main);
         break;
@@ -772,7 +805,7 @@ void App::choose(int index, int direction) {
         case 0: open(Screen::None); break;
         case 1: quitToLibrary(); break;
         case 2: open(Screen::Library); break;
-        case 3: flush(false); restart(); paused = false; open(Screen::None); say("rebooted"); break;
+        case 3: reboot(); break;
         case 4:
             open(Screen::None);
             whenSaved("unmount", [this] { ejectNow(); say("disk unmounted"); });
@@ -842,6 +875,9 @@ void App::choose(int index, int direction) {
         } else if (index == 2) {
             keypadJoystick = !keypadJoystick;
             keypad = 0;
+        } else if (index == 3) {
+            open(Screen::Startup);
+            return;
         } else {
             return;
         }
@@ -849,6 +885,18 @@ void App::choose(int index, int direction) {
         menu.selected = index;
         break;
     }
+    case Screen::Startup:
+        if (index <= ports) {
+            if (direction > 0) bootOrder.first(Byte(index));
+            else if (!direction) bootOrder.toggle(Byte(index));
+        } else if (!direction) {
+            if (index == 5) bootOrder = BootOrder{};
+            if (index == 6) bootOrder = BootOrder::parse("ready");
+            if (index == 7) { reboot(true); return; }
+        }
+        open(Screen::Startup);
+        menu.selected = index;
+        break;
     case Screen::Confirm: {
         if (direction) {
             menu.move(direction);

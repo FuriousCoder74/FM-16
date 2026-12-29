@@ -1,5 +1,57 @@
 # FuryOS 2.1 monitor and programming reference
 
+## Startup and recovery
+
+FuryOS starts from the internal F32 by default. To add a hard drive, install
+a FuryDrive HD-256 in a FuryLink slot and mount a FuryFS2 image containing
+`BOOT.EXE` in its root. Only enable images you trust to run on restart.
+
+On Mac and Windows, open **Hardware → Startup Order**. Select an unchecked
+drive to append it, or a checked drive to remove it. **Try First** moves a
+drive to the top and enables it. For example, enabling FuryLink 2 with the
+default settings gives a game in the internal drive priority over the HD.
+Choose **Internal Only** to restore the default. **Always Start at READY**
+disables every candidate. These choices apply to subsequent machine
+restarts during this emulator session. Quitting the app clears them.
+
+On Raspberry Pi, use **Settings → Startup Order**. Enter toggles a device
+and Right moves it to the top. Selecting a game from the library gives
+the internal drive priority for that launch.
+
+Hold Shift during restart for a one-time monitor session. On Mac you can
+also select **FM-16 → Restart to READY Once**. On Windows and Pi the
+one-time action is in **Startup Order**. Changing the order or inserting
+a disk while at the prompt never starts a program.
+
+FuryOS skips empty slots, other card types, external F32 drives and valid
+volumes without a boot file. If a filesystem check, read or executable
+load fails during ordered startup, the monitor identifies the affected
+device and stops the search. Check that image before trying again.
+A successful HD boot sets the working directory to the HD root. `BOOT:/`
+and bare `RUN` stay tied to the launch volume and its media generation.
+`DISKLOAD` still reads the internal drive. Programs that access internal
+disk registers directly, including Diagnostics, still need an internal
+disk for those operations.
+
+### Make a bootable HD
+
+Run from the repository root using fresh output filenames. This example
+uses the existing Hello program and mounts the resulting HD read-only.
+
+```sh
+python3 sdk/furydisk.py create-hd build/Blank.f256 --label SYSTEM
+python3 sdk/furypack.py pack --exe-version 2 docs/system/examples/hello.asm build/Hello.exe
+python3 sdk/furydisk.py add build/Blank.f256 BOOT.EXE build/Hello.exe build/Hello-HD.f256
+python3 sdk/furydisk.py check build/Hello-HD.f256
+build/fm16 build/furyos.bin 54000000 --link2 build/Hello-HD.f256 --boot internal,link2 --require pram
+```
+
+For headless sessions, `--boot` accepts `ready` or a comma-separated list
+of distinct physical IDs from `internal` and `link1` through `link4`.
+Without the option, the ROM uses legacy internal startup. A recording
+notes the explicit order in a comment. Supply the same order and media
+when replaying it. The recording does not mount or authorize any image.
+
 ## Working with several disks
 
 Hold Shift during startup to stay at READY. Install an F32 in slot 1 and
