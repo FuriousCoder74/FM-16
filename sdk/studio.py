@@ -1,6 +1,7 @@
 """FuryStudio's local SDK worker. One JSON request and reply per line."""
 import io
 import json
+from struct import Struct
 import subprocess
 import sys
 import wave
@@ -50,6 +51,17 @@ def artwork(source, palette=None, locks=()):
                     palette[i] = generated[i]
     data,_ = prism.convert(w,h,pixels,'indexed8',palette,reserve)
     return dict(width=w,height=h,pixels=list(data),palette=palette)
+
+
+PAINT_INFO = Struct('<4sHH')
+
+
+def paint_surface(width, height):
+    checked(type(width) is int and type(height) is int and 1 <= width <= 640 and 1 <= height <= 400,
+            'Expected a PrismPaint canvas up to 640 by 400')
+    if width <= 320 and height <= 200:
+        return 'CANVAS.IMG', 64000
+    return 'LARGE.IMG', 256000
 
 
 def assets(kind, q):
@@ -220,7 +232,12 @@ class Session:
                         f'Expected a PrismPaint disk with {name}')
                 return disk.contents(image,entry['clusters'],size)
             pal = read('ART.PAL',512)
-            result = dict(width=320,height=200,pixels=list(read('CANVAS.IMG',64000)),
+            w,h = 320,200  # Disks made before variable-size canvases.
+            if 'CANVAS.INF' in files:
+                magic,w,h = PAINT_INFO.unpack(read('CANVAS.INF',PAINT_INFO.size))
+                checked(magic == b'PP01','Unknown PrismPaint canvas format')
+            name,size = paint_surface(w,h)
+            result = dict(width=w,height=h,pixels=list(read(name,size)[:w*h]),
                           palette=[int.from_bytes(pal[i:i+2],'little') for i in range(0,512,2)])
             if q.get('suite'):
                 art = read('FRAMES.ART',1024)
@@ -233,7 +250,12 @@ class Session:
         if action=='export' and q['kind']=='paintdisk':
             image,files = disk.read_disk(self.root/'PrismPaint.f32')
             data = q['data']
-            files['CANVAS.IMG'].write(image,assets('image',data))
+            w,h = data.get('width',320),data.get('height',200)
+            name,size = paint_surface(w,h)
+            pixels = assets('image',data)
+            checked(len(pixels)==w*h,'Pixel count does not match canvas dimensions')
+            files[name].write(image,pixels.ljust(size,b'\0'))
+            files['CANVAS.INF'].write(image,PAINT_INFO.pack(b'PP01',w,h))
             files['ART.PAL'].write(image,assets('palette',data))
             if 'frames' in data:
                 frames,cells = data['frames'],data['cells']

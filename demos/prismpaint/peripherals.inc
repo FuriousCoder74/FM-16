@@ -1,6 +1,14 @@
 ; P prints the current canvas, including unsaved edits. Bank 17 is a
 ; 640 x 800 page. A 2x2 ordered screen expands each 320 x 200 pixel.
 print_canvas:
+ld r0,[r10],width
+ldi r1,320
+cmp r0,r1
+jnz print_size
+ld r0,[r10],height
+ldi r1,200
+cmp r0,r1
+jnz print_size
 ldi r0,4
 call find_port
 jnz paint_link_error
@@ -52,6 +60,8 @@ inc r4
 inc r4
 inc r2
 inc r2
+ldi r0,paper
+cmp r2,r0
 jnz palette_screen
 ldi r2,paper
 ldi r4,16000
@@ -84,7 +94,7 @@ dec r9
 jnz print_group
 ldi r0,80
 add r4,r0
-ldi r0,colors
+ldi r0,paper+64000
 cmp r2,r0
 jnz print_row
 ldi r0,0
@@ -205,29 +215,13 @@ inc r9
 ldi r0,800
 cmp r9,r0
 jl scan_ready
-ldi r2,colors
-ldi r3,16
-ldi r4,0
-gray_palette:
-mov r0,r4
-ldi r1,3
-shr r0,r1
-mov r5,r0
-ldi r1,11
-shl r5,r1
-or r0,r5
-mov r5,r4
-ldi r1,2
-shr r5,r1
-ldi r1,5
-shl r5,r1
-or r0,r5
-st r0,[r2]
-inc r4
-inc r2
-inc r2
-jnz gray_palette
-jmp show
+ldi r0,320
+st r0,[r10],width
+ldi r0,200
+st r0,[r10],height
+call dimensions
+ldi r2,(sets+512)&65535
+jmp apply_set
 cancel_scan:
 ldi r0,1
 st r0,[r6],12
