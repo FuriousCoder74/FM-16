@@ -110,10 +110,20 @@ The image includes every disk the desktop release ships, as listed in [tools/dis
 
 Install a FuryDrive HD-256 and insert a bootable image under **FuryLink
 Hardware**. In **Settings → Startup Order**, press Enter to toggle a drive
-or Right to try it first. The numbered order applies to FM-16 reboots
-for this session. Choose **Restart to READY Once** or hold Shift on reboot
+or Right to try it first. The numbered order survives power cycles. Choose **Restart to READY Once** or hold Shift on reboot
 to bypass the order. A library selection launches the chosen disk once
 without changing that order. See [the bootable HD example](../docs/FuryOS.md#make-a-bootable-hd).
+
+In **FuryLink Hardware**, press **R** to insert an HD, then **Enter**
+to remember it read-only. Press **Enter** on a saved slot to forget it.
+**W** asks for separate write approval for a writable mount. Existing
+`furydrive_writes`, slot filenames and USB selection still apply. A
+missing HD or unverifiable file identity leaves the slot empty.
+The `fm16_setup` line in `FM16/fm16.txt` stores slots, bindings, order,
+volume, speed display and keypad choice. Other settings, including
+`autoboot`, remain separate. Set `start_with_defaults = yes` to bypass
+the saved setup temporarily or use **Settings → Reset Saved Setup** to
+remove it. Remove the bypass line to resume saving changes.
 
 ## Determinism
 

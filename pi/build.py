@@ -46,7 +46,7 @@ import font  # noqa: E402
 import logo  # noqa: E402
 import modules  # noqa: E402
 
-CORE = ["drive", "cards", "snapshot", "layers", "clover", "disk", "video", "input", "dma", "cpu", "machine"]
+CORE = ["setup", "drive", "cards", "snapshot", "layers", "clover", "disk", "video", "input", "dma", "cpu", "machine"]
 
 
 def run(*args, **kw):

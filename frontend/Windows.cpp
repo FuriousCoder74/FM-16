@@ -1,7 +1,7 @@
 #define NOMINMAX
 #define UNICODE
 #include "machine.hpp"
-#include "boot_order.hpp"
+#include "setup.hpp"
 #include "empty_disk.hpp"
 #include <windows.h>
 #include <windowsx.h>
@@ -19,22 +19,42 @@ namespace fs = std::filesystem;
 std::unique_ptr<Machine> machine;
 std::vector<Byte> rom;
 int pointerX, pointerY;
-enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank, RestartReady, InternalOnly, MonitorOnly };
+enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank, RestartReady, InternalOnly, MonitorOnly, ResetSetup };
 constexpr int bootToggle = 20, bootFirst = 30;
 BootOrder bootOrder;
 HMENU bootMenu;
+Setup setup;
+fs::path setupFile;
+bool defaultsOnly;
+
+void setupError(const std::exception &e) {
+    MessageBoxA(nullptr,e.what(),"FM-16 settings",MB_ICONERROR);
+}
+bool savePreferences() {
+    if (setupFile.empty()) return true; // Isolated smoke session.
+    if (defaultsOnly) {
+        MessageBoxW(nullptr,L"Using defaults. Changes are temporary until reset or normal relaunch.",L"FM-16",MB_ICONINFORMATION);
+        return false;
+    }
+    try {
+        setup.capture(*machine);
+        setup.boot = bootOrder;
+        setup.save(setupFile);
+        return true;
+    } catch (const std::exception &e) { setupError(e); return false; }
+}
 fs::path mounted;
 bool paused;
 
 // Device choices match FuryLink IDs. Zero is the host's empty slot.
 constexpr int ports = 4;
-constexpr Word loopback = 1, sampler = 2, hdDrive = Machine::FuryDrive + 1, toggleLine = hdDrive + 1, insertDrive = toggleLine + 1, writeDrive = insertDrive + 1, ejectDrive = writeDrive + 1;
+constexpr Word loopback = 1, sampler = 2, hdDrive = Machine::FuryDrive + 1, toggleLine = hdDrive + 1, insertDrive = toggleLine + 1, writeDrive = insertDrive + 1, ejectDrive = writeDrive + 1, rememberHD = ejectDrive + 1, rememberRW = rememberHD + 1, forgetHD = rememberRW + 1;
 constexpr const wchar_t *devices[] = {
     L"Empty", L"Loopback", L"Mono Sampler (440 Hz tone)", L"Serial Modem",
     L"Printer", L"Scanner", L"Camera", L"Ethernet", L"FuryDrive F32", L"FuryDrive HD-256"
 };
 static_assert(std::size(devices) == toggleLine);
-constexpr int hardwareBase = 100, commandsPerPort = ejectDrive + 1;
+constexpr int hardwareBase = 100, commandsPerPort = forgetHD + 1;
 constexpr int commandFor(int port, Word action) {
     return hardwareBase + port * commandsPerPort + action;
 }
@@ -81,6 +101,15 @@ void refreshPort(int port) {
         bool enable=card.id==Machine::FuryDrive && (item==ejectDrive ? drive.type && !card.active : !drive.type);
         EnableMenuItem(menu,commandFor(port,item),MF_BYCOMMAND | (enable ? MF_ENABLED : MF_GRAYED));
     }
+    for (auto action : {rememberHD,rememberRW}) {
+        bool enable = !defaultsOnly && drive.type == 2 && !card.active && (action==rememberHD || drive.writable);
+        EnableMenuItem(menu,commandFor(port,action),MF_BYCOMMAND | (enable ? MF_ENABLED : MF_GRAYED));
+    }
+    auto &saved = setup.slots[port].image;
+    auto forget = commandFor(port,forgetHD);
+    std::wstring title = L"Forget Startup HD";
+    if (saved) title += L" - " + saved->path.filename().wstring() + (saved->writable ? L" (writable)" : L" (read only)");
+    ModifyMenuW(menu,forget,MF_BYCOMMAND | MF_STRING | (saved ? MF_ENABLED : MF_GRAYED),forget,title.c_str());
     int line = commandFor(port, toggleLine);
     ModifyMenuW(menu, line, MF_BYCOMMAND | MF_STRING | (card.id && card.id!=Machine::FuryDrive ? MF_ENABLED : MF_GRAYED), line, action);
 }
@@ -113,6 +142,9 @@ void addHardwareMenu(HMENU bar) {
         AppendMenuW(menu, MF_STRING, commandFor(port, insertDrive), L"Insert Image (Read Only)...");
         AppendMenuW(menu, MF_STRING, commandFor(port, writeDrive), L"Insert Writable Image...");
         AppendMenuW(menu, MF_STRING, commandFor(port, ejectDrive), L"Eject Image");
+        AppendMenuW(menu, MF_STRING, commandFor(port, rememberHD), L"Remember HD at Startup (Read Only)");
+        AppendMenuW(menu, MF_STRING, commandFor(port, rememberRW), L"Remember HD with Write Access...");
+        AppendMenuW(menu, MF_STRING, commandFor(port, forgetHD), L"Forget Startup HD");
         AppendMenuW(hardware, MF_POPUP, UINT_PTR(menu), L"FuryLink");
         refreshPort(port);
     }
@@ -129,6 +161,7 @@ void addHardwareMenu(HMENU bar) {
     AppendMenuW(bootMenu, MF_STRING, RestartReady, L"Restart to READY Once");
     refreshStartup();
     AppendMenuW(hardware, MF_POPUP, UINT_PTR(bootMenu), L"Startup Order");
+    AppendMenuW(hardware, MF_STRING, ResetSetup, L"Reset Saved Setup...");
     AppendMenuW(bar, MF_POPUP, UINT_PTR(hardware), L"&Hardware");
 }
 
@@ -136,7 +169,17 @@ void hardwareCommand(int index) {
     int port = index / commandsPerPort;
     Word action = Word(index % commandsPerPort);
     auto &d=machine->drives[port];
-    if (action==ejectDrive) {
+    if (action==rememberHD || action==rememberRW || action==forgetHD) {
+        if (action==rememberRW && MessageBoxW(nullptr,L"Allow the guest to write directly to this HD on future launches?",
+            L"Remember working image",MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION)!=IDYES) return;
+        auto &image = setup.slots[port].image;
+        auto old = image;
+        try {
+            if (action==forgetHD) image.reset();
+            else setup.remember(*machine,port,action==rememberRW);
+            if (!savePreferences()) image=old;
+        } catch (const std::exception &e) { setupError(e); }
+    } else if (action==ejectDrive) {
         if (!machine->ejectDrive(port)) MessageBoxW(nullptr,L"Drive empty, busy or flush failed.",L"FuryDrive",MB_ICONERROR);
     } else if (d.type) {
         MessageBoxW(nullptr,L"Eject the mounted image first.",L"FuryDrive",MB_ICONINFORMATION);
@@ -153,8 +196,10 @@ void hardwareCommand(int index) {
             MessageBoxW(nullptr,L"Check image size, access and existing mounts.",L"FuryDrive",MB_ICONERROR);
     } else if (action == toggleLine)
         machine->lineState(port, !machine->cards[port].offline);
-    else if (action != deviceAt(port))
+    else if (action != deviceAt(port)) {
         configure(*machine, port, action);
+        savePreferences();
+    }
     refreshPort(port);
 }
 
@@ -241,6 +286,10 @@ void restart(bool ready = false) {
             fresh->cards[port].printed = std::move(card.printed);
             fresh->cards[port].raster = card.raster;
         }
+    }
+    if (!machine && !defaultsOnly && !setupFile.empty()) {
+        auto errors=setup.restoreDesktop(*fresh);
+        if (!errors.empty()) MessageBoxA(nullptr,errors.c_str(),"FM-16 startup",MB_ICONWARNING);
     }
     bool shift = GetKeyState(VK_SHIFT) < 0;
     if (ready || shift || bootOrder.text() != "internal") bootOrder.apply(*fresh, ready || shift);
@@ -349,10 +398,12 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
     case WM_COMMAND:
         if (LOWORD(w) >= bootToggle && LOWORD(w) <= bootToggle + ports) {
             bootOrder.toggle(Byte(LOWORD(w) - bootToggle));
+            savePreferences();
             return 0;
         }
         if (LOWORD(w) >= bootFirst && LOWORD(w) <= bootFirst + ports) {
             bootOrder.first(Byte(LOWORD(w) - bootFirst));
+            savePreferences();
             return 0;
         }
         if (LOWORD(w) >= hardwareBase && LOWORD(w) < commandFor(ports, 0)) {
@@ -397,8 +448,18 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
             paused = !paused;
             CheckMenuItem(GetMenu(window), Pause, paused ? MF_CHECKED : MF_UNCHECKED);
             return 0;
-        case InternalOnly: bootOrder = BootOrder{}; return 0;
-        case MonitorOnly: bootOrder = BootOrder::parse("ready"); return 0;
+        case ResetSetup:
+            if (!setupFile.empty() && MessageBoxW(window,L"Use defaults on next launch? Mounted images remain unchanged.",
+                L"Reset saved setup",MB_YESNO | MB_DEFBUTTON2)==IDYES) {
+                try {
+                    Setup::reset(setupFile);
+                    setup=Setup{};
+                    defaultsOnly=false;
+                } catch (const std::exception &e) { setupError(e); }
+            }
+            return 0;
+        case InternalOnly: bootOrder = BootOrder{}; savePreferences(); return 0;
+        case MonitorOnly: bootOrder = BootOrder::parse("ready"); savePreferences(); return 0;
         case RestartReady:
         case Restart:
             if (!flush(window)) return 0;
@@ -569,6 +630,17 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
     if (rom.empty()) {
         if (!smoke) MessageBoxW(nullptr, L"Cannot load furyos.bin beside FM-16.exe.", L"FM-16", MB_ICONERROR);
         return 1;
+    }
+    if (!smoke) {
+        defaultsOnly = command == "--defaults" || GetKeyState(VK_MENU) < 0;
+        try {
+            wchar_t base[32768]{};
+            DWORD length=GetEnvironmentVariableW(L"LOCALAPPDATA",base,DWORD(std::size(base)));
+            if (!length || length>=std::size(base)) throw std::runtime_error("Local application data is unavailable.");
+            setupFile=fs::path(base)/"FM-16"/"setup.txt";
+            if (!defaultsOnly) setup=Setup::load(setupFile,{});
+            bootOrder=setup.boot;
+        } catch (const std::exception &e) { defaultsOnly=true; setupError(e); }
     }
     restart();
     WNDCLASSW cls{};

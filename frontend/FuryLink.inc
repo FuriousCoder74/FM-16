@@ -10,6 +10,8 @@
     [self item:menu title:@"Insert FuryDrive Image…" action:@selector(insertDrive:) key:@""].tag = i;
     [self item:menu title:@"New FuryDrive Image…" action:@selector(blankDrive:) key:@""].tag = i;
     [self item:menu title:@"Eject FuryDrive Image" action:@selector(ejectDrive:) key:@""].tag = i;
+    [self item:menu title:@"Remember HD at Startup…" action:@selector(rememberDrive:) key:@""].tag = i;
+    [self item:menu title:@"Forget Startup HD" action:@selector(forgetDrive:) key:@""].tag = i;
     [self item:menu title:@"Device Status" action:@selector(cardStatus:) key:@""].tag = i;
     [self item:menu title:@"Disconnect" action:@selector(toggleLine:) key:@""].tag = i;
     [self item:menu title:@"Choose Scanner Image…" action:@selector(scanSource:) key:@""].tag = i;
@@ -23,6 +25,34 @@
     int id=item.tag/4;
     screen->machine->installCard(k, std::min(id, int(Machine::FuryDrive)));
     if (id>Machine::FuryDrive) screen->machine->drives[k].model=2;
+    [self savePreferences];
+}
+- (void)rememberDrive:(NSMenuItem *)item {
+    int k = int(item.tag);
+    auto &m = *screen->machine;
+    auto &d = m.drives[k];
+    NSAlert *a = [NSAlert new];
+    a.messageText = [NSString stringWithFormat:@"Remember this HD in FuryLink %d?",k+1];
+    a.informativeText = [NSString stringWithFormat:@"%s\nThis replaces the previous startup image for this slot. Enable the slot in Startup Order to boot it.",d.path.string().c_str()];
+    [a addButtonWithTitle:@"Remember Read Only"];
+    [a addButtonWithTitle:@"Cancel"];
+    if (d.writable) [a addButtonWithTitle:@"Remember with Write Access"];
+    auto result=[a runModal];
+    if (result!=NSAlertFirstButtonReturn && result!=NSAlertThirdButtonReturn) return;
+    auto &saved=setup.slots[k].image;
+    auto previous=saved;
+    try {
+        setup.remember(m,k,result==NSAlertThirdButtonReturn);
+        if (![self savePreferences]) saved=previous;
+    } catch (const std::exception &e) {
+        [self warning:[NSString stringWithUTF8String:e.what()]];
+    }
+}
+- (void)forgetDrive:(NSMenuItem *)item {
+    auto &saved=setup.slots[item.tag].image;
+    auto previous=saved;
+    saved.reset();
+    if (![self savePreferences]) saved=previous;
 }
 - (void)ejectDrive:(NSMenuItem *)item {
     if (!screen->machine->ejectDrive(int(item.tag)))

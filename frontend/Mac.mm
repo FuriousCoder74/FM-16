@@ -1,5 +1,5 @@
 #include "debug.hpp"
-#include "boot_order.hpp"
+#include "setup.hpp"
 #include "empty_disk.hpp"
 #import <AVFoundation/AVFoundation.h>
 #import <AppKit/AppKit.h>
@@ -295,6 +295,9 @@ static NSString *resource(NSString *name) {
     NSTextField *registers;
     bool paused;
     BootOrder bootOrder;
+    Setup setup;
+    std::filesystem::path setupPath;
+    bool defaultsOnly;
     std::ostringstream inputLog;
     NSURL *logURL;
     Word outputMode;
@@ -326,13 +329,46 @@ static NSString *resource(NSString *name) {
     item.target = self;
     return item;
 }
+- (BOOL)savePreferences {
+    if (setupPath.empty()) return YES; // Smoke and debugger tests never read personal setup.
+    if (defaultsOnly) {
+        [self warning:@"Started with defaults. Changes are temporary until you reset saved setup or relaunch normally."];
+        return NO;
+    }
+    setup.capture(*screen->machine);
+    setup.boot = bootOrder;
+    setup.filter = outputMode;
+    setup.keypad = screen->secondKeypad;
+    try {
+        setup.save(setupPath);
+        return YES;
+    } catch (const std::exception &e) {
+        [self warning:[NSString stringWithFormat:@"Setup was not saved. %s",e.what()]];
+        return NO;
+    }
+}
+- (void)resetPreferences:(id)sender {
+    NSAlert *a = [NSAlert new];
+    a.messageText = @"Reset saved FM-16 setup?";
+    a.informativeText = @"The next launch will use defaults. Current mounts and image files stay unchanged.";
+    [a addButtonWithTitle:@"Reset"];
+    [a addButtonWithTitle:@"Cancel"];
+    if ([a runModal] != NSAlertFirstButtonReturn) return;
+    try {
+        Setup::reset(setupPath);
+        setup = Setup{};
+        defaultsOnly = false;
+    } catch (const std::exception &e) {
+        [self warning:[NSString stringWithUTF8String:e.what()]];
+    }
+}
 - (NSString *)bootDevice:(NSInteger)index {
     return index ? [NSString stringWithFormat:@"FuryLink %ld HD-256", (long)index] : @"Internal F32";
 }
-- (void)toggleBoot:(NSMenuItem *)item { bootOrder.toggle(Byte(item.tag)); }
-- (void)firstBoot:(NSMenuItem *)item { bootOrder.first(Byte(item.tag)); }
-- (void)internalBoot:(id)sender { bootOrder = BootOrder{}; }
-- (void)monitorBoot:(id)sender { bootOrder = BootOrder::parse("ready"); }
+- (void)toggleBoot:(NSMenuItem *)item { bootOrder.toggle(Byte(item.tag)); [self savePreferences]; }
+- (void)firstBoot:(NSMenuItem *)item { bootOrder.first(Byte(item.tag)); [self savePreferences]; }
+- (void)internalBoot:(id)sender { bootOrder = BootOrder{}; [self savePreferences]; }
+- (void)monitorBoot:(id)sender { bootOrder = BootOrder::parse("ready"); [self savePreferences]; }
 - (void)menus {
     NSApp.mainMenu = [NSMenu new];
     NSMenu *app = [self menu:@"FM-16"];
@@ -373,6 +409,7 @@ static NSString *resource(NSString *name) {
     [self item:boot.submenu title:@"Internal Only" action:@selector(internalBoot:) key:@""];
     [self item:boot.submenu title:@"Always Start at READY" action:@selector(monitorBoot:) key:@""];
     [self item:hw title:@"Keypad Controls Joystick 2" action:@selector(toggleKeypad:) key:@""];
+    [self item:hw title:@"Reset Saved Setup…" action:@selector(resetPreferences:) key:@""];
     NSMenu *keyboard = [self menu:@"Keyboard"];
     for (int i = 0; i < 12; ++i)
         [self item:keyboard title:[NSString stringWithFormat:@"F%d", i + 1]
@@ -392,6 +429,7 @@ static NSString *resource(NSString *name) {
 }
 - (void)toggleKeypad:(id)sender {
     screen->secondKeypad=!screen->secondKeypad;
+    [self savePreferences];
     [screen joystick];
 }
 #include "Inspector.inc"
@@ -408,6 +446,7 @@ static NSString *resource(NSString *name) {
 - (void)outputFilter:(NSMenuItem *)item {
     outputMode=Word(item.tag);
     screen->machine->reg(OUTPUT_MODE)=outputMode;
+    [self savePreferences];
 }
 - (BOOL)validateMenuItem:(NSMenuItem *)item {
     if (item.action == @selector(toggleBoot:)) {
@@ -428,6 +467,15 @@ static NSString *resource(NSString *name) {
         auto &drive=screen->machine->drives[item.tag];
         if (item.action==@selector(insertDrive:) || item.action==@selector(blankDrive:))
             return c.id==Machine::FuryDrive && !drive.type && !logURL;
+        if (item.action==@selector(rememberDrive:))
+            return !defaultsOnly && drive.type==2 && drive.file && !c.active;
+        if (item.action==@selector(forgetDrive:)) {
+            auto &image=setup.slots[item.tag].image;
+            item.title=image ? [NSString stringWithFormat:@"Forget Startup HD • %s (%@)",
+                image->path.filename().string().c_str(), image->writable ? @"Writable" : @"Read Only"]
+                : @"Forget Startup HD";
+            return image.has_value() && !defaultsOnly;
+        }
         if (item.action==@selector(ejectDrive:)) return drive.type && !c.active;
         if(item.action==@selector(cardStatus:))return c.id!=0;
         if(item.action==@selector(toggleLine:)){
@@ -450,7 +498,8 @@ static NSString *resource(NSString *name) {
     if (item.action == @selector(unmount:))
         return path != nil;
     if (item.action == @selector(installSampler:))
-        return !inputDevice && !screen->machine->attached[item.tag];
+        return !inputDevice && (!screen->machine->attached[item.tag] ||
+                                screen->machine->samplers[item.tag].installed);
     if (item.action == @selector(install:))
         return !screen->machine->attached[item.tag];
     if (item.action == @selector(remove:))
@@ -566,12 +615,14 @@ static NSString *resource(NSString *name) {
 }
 - (void)install:(NSMenuItem *)item {
     screen->machine->attach(int(item.tag), true);
+    [self savePreferences];
 }
 - (void)remove:(NSMenuItem *)item {
     ++cameraEpoch[item.tag];
     [self stopCamera:int(item.tag)];
     cameraDevice[item.tag]=nil;
     screen->machine->attach(int(item.tag), false);
+    [self savePreferences];
     if (inputDevice && item.tag == inputPort) {
         inputDevice = nil;
         [self stopSampler];
@@ -635,8 +686,8 @@ static NSString *resource(NSString *name) {
     }
     if (![self restartWithMonitor:NO]) return;
     logURL=panel.URL;
-    if (bootOrder.text() != "internal") inputLog << "# --boot " << bootOrder.text() << "\n";
     auto &m=*screen->machine;
+    inputLog << Setup::recordingHeader(m, m.down[481] ? "ready" : bootOrder.text());
     m.record=&inputLog;
     for (int i=0;i<4;++i)
         if (m.cards[i].id) {
@@ -668,7 +719,8 @@ static NSString *resource(NSString *name) {
         fresh->disk.writable = old.disk.writable;
         for (int i = 0; i < 4; i++) {
             auto &c=old.cards[i];
-            if(!c.id) fresh->attached[i]=old.attached[i];
+            if (old.samplers[i].installed) fresh->installSampler(i);
+            else if(!c.id) fresh->attached[i]=old.attached[i];
             else {
                 fresh->installCard(i,c.id);
                 if (c.id==Machine::FuryDrive) {
@@ -682,7 +734,9 @@ static NSString *resource(NSString *name) {
                 fresh->lineState(i,c.offline);
             }
         }
-        if (inputDevice) fresh->installSampler(inputPort);
+    } else if (!defaultsOnly && !setupPath.empty()) {
+        auto errors=setup.restoreDesktop(*fresh);
+        if (!errors.empty()) [self warning:[NSString stringWithUTF8String:errors.c_str()]];
     }
     bool shift = NSEvent.modifierFlags & NSEventModifierFlagShift;
     if (monitor || shift || bootOrder.text() != "internal")
@@ -808,6 +862,21 @@ static NSString *resource(NSString *name) {
     screen = [[DisplayView alloc] initWithFrame:rect];
     window.contentView = screen;
     window.delegate = self;
+    NSURL *base = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+                                                      inDomains:NSUserDomainMask].firstObject;
+    defaultsOnly = (NSEvent.modifierFlags & NSEventModifierFlagOption) ||
+                   [NSProcessInfo.processInfo.arguments containsObject:@"--defaults"];
+    try {
+        if (!base) throw std::runtime_error("Application Support is unavailable.");
+        setupPath = std::filesystem::path(base.fileSystemRepresentation)/"FM-16"/"setup.txt";
+        if (!defaultsOnly) setup = Setup::load(setupPath, {});
+        bootOrder = setup.boot;
+        outputMode = Word(setup.filter);
+        screen->secondKeypad = setup.keypad;
+    } catch (const std::exception &e) {
+        defaultsOnly = true;
+        [self warning:[NSString stringWithFormat:@"Using defaults. %s",e.what()]];
+    }
     [self restart:nil];
     [self title];
     [self menus];

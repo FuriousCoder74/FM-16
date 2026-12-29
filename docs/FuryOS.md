@@ -11,8 +11,7 @@ drive to append it, or a checked drive to remove it. **Try First** moves a
 drive to the top and enables it. For example, enabling FuryLink 2 with the
 default settings gives a game in the internal drive priority over the HD.
 Choose **Internal Only** to restore the default. **Always Start at READY**
-disables every candidate. These choices apply to subsequent machine
-restarts during this emulator session. Quitting the app clears them.
+disables every candidate. These choices survive machine restarts and app relaunches.
 
 On Raspberry Pi, use **Settings → Startup Order**. Enter toggles a device
 and Right moves it to the top. Selecting a game from the library gives
@@ -33,6 +32,31 @@ and bare `RUN` stay tied to the launch volume and its media generation.
 disk registers directly, including Diagnostics, still need an internal
 disk for those operations.
 
+### Saved setup
+
+Card models, startup order and supported display and control settings
+are saved automatically. Under **Hardware → FuryLink**, insert an HD and
+choose **Remember HD at Startup** to mount it on the next app launch.
+Read-only is the default. To authorize future writes, mount a working
+copy writable and confirm write access separately. Eject leaves the slot
+empty until you insert media or relaunch. **Forget Startup HD** removes
+the binding and leaves the file alone. Inserting another image for one
+session does not replace the binding. Removable disks, live input, running
+programs, aliases and open handles are session state.
+
+If an HD is missing, inaccessible or fails the file identity, geometry or
+FuryFS2 serial check, the slot stays empty. Reinsert and remember the
+intended image. Hold Option (Mac) or Alt (Windows) when opening the app,
+or pass `--defaults`, to skip saved settings and make temporary changes.
+Use **Hardware → Reset Saved Setup** for a clean next launch.
+
+The version 1 `fm16_setup` record lives in
+`~/Library/Application Support/FM-16/setup.txt` on Mac or
+`%LOCALAPPDATA%/FM-16/setup.txt` on Windows. The previous valid settings
+are copied to a sibling with suffix `.setup.bak` on change. Reset clears
+that backup. See [Pi setup](../pi/README.md#furyos-startup-order) for
+SD and USB behavior. The CLI never reads these files.
+
 ### Make a bootable HD
 
 Run from the repository root using fresh output filenames. This example
@@ -49,7 +73,8 @@ build/fm16 build/furyos.bin 54000000 --link2 build/Hello-HD.f256 --boot internal
 For headless sessions, `--boot` accepts `ready` or a comma-separated list
 of distinct physical IDs from `internal` and `link1` through `link4`.
 Without the option, the ROM uses legacy internal startup. A recording
-notes the explicit order in a comment. Supply the same order and media
+with startup options notes the order, slots, media access, F32 checksums
+and HD serials in comments. Supply the same order and media
 when replaying it. The recording does not mount or authorize any image.
 
 ## Working with several disks

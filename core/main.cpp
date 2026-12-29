@@ -1,5 +1,5 @@
 #include "machine.hpp"
-#include "boot_order.hpp"
+#include "setup.hpp"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -128,8 +128,9 @@ int main(int argc, char **argv) {
         if (options.contains("--record")) {
             recording.exceptions(std::ios::badbit | std::ios::failbit);
             recording.open(options.at("--record"));
-            if (options.contains("--boot"))
-                recording << "# --boot " << options.at("--boot") << '\n';
+            if (options.contains("--boot") || options.contains("--disk") || options.contains("--output-filter") ||
+                std::any_of(std::begin(m.attached),std::end(m.attached),[](bool v){ return v; }))
+                recording << Setup::recordingHeader(m, options.contains("--boot") ? options.at("--boot") : "default");
             m.record=&recording;
             m.recordPCM=true; // Headless has no live input.
         }

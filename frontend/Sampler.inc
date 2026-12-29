@@ -1,7 +1,7 @@
 // Host methods. Port authorization exists only for this application run.
 - (void)installSampler:(NSMenuItem *)item {
     int port = int(item.tag);
-    if (inputDevice || screen->machine->attached[port]) return;
+    if (inputDevice || (screen->machine->attached[port] && !screen->machine->samplers[port].installed)) return;
     NSArray *types;
     if (@available(macOS 14.0,*))
         types = @[AVCaptureDeviceTypeMicrophone,AVCaptureDeviceTypeExternal];
@@ -33,10 +33,11 @@
                 [self warning:@"Microphone access is off. Allow FM-16 in System Settings → Privacy & Security → Microphone."];
                 return;
             }
-            if (self->inputDevice || self->screen->machine->attached[port]) return;
+            if (self->inputDevice || (self->screen->machine->attached[port] && !self->screen->machine->samplers[port].installed)) return;
             self->inputDevice = chosen;
             self->inputPort = port;
             self->screen->machine->installSampler(port);
+            [self savePreferences];
             [self title];
         });
     }];
