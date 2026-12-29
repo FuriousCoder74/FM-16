@@ -76,9 +76,9 @@ add_custom_command(OUTPUT empty_disk.hpp
 add_custom_target(empty_disk_header DEPENDS empty_disk.hpp)
 if(APPLE)
  enable_language(OBJCXX)
- add_executable(FM-16 MACOSX_BUNDLE frontend/Mac.mm ${out}/furyos.bin)
+ add_executable(FM-16 MACOSX_BUNDLE frontend/Mac.mm ${out}/furyos.bin frontend/FM-16.icns)
  add_dependencies(FM-16 empty_disk_header)
- set_source_files_properties(${out}/furyos.bin PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+ set_source_files_properties(${out}/furyos.bin frontend/FM-16.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
  set_target_properties(FM-16 PROPERTIES OBJCXX_STANDARD 20 MACOSX_BUNDLE_GUI_IDENTIFIER com.furiosystems.fm16
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/frontend/Info.plist.in")
  target_compile_options(FM-16 PRIVATE -fobjc-arc)
