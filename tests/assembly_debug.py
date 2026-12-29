@@ -33,11 +33,12 @@ class AssemblyDebug(unittest.TestCase):
         self.sidecar = self.root / "test.fmdebug.json"
         self.options = ["--disk", self.image, "--debug-map", self.sidecar]
 
-    def pack(self, source):
+    def pack(self, source, *options):
         subprocess.run(
             [
                 sys.executable,
                 SDK / "disk.py",
+                *options,
                 source,
                 self.image,
                 "--debug-map",
@@ -48,6 +49,23 @@ class AssemblyDebug(unittest.TestCase):
             check=True,
         )
         return json.loads(self.sidecar.read_text())
+
+    def test_upper_bank(self):
+        source = self.root / "large.asm"
+        source.write_text("ldi r0,0\nldi r1,2\njmpr [r0]\n.org 0x20000\nupper: halt\n")
+        self.pack(source, "--exe-version", "2")
+        _, hit = debug("break add 0 UPPER\ncontinue 70000000\n", options=self.options)
+        self.assertEqual((hit["reason"], hit["cpu"][0]["pc"]), ("breakpoint", 0x20000))
+        with self.image.open("r+b") as image:
+            image.seek(512 + 2 * 40)
+            image.write(b"\xff\xff")
+        debug("state\n", options=self.options, success=False)
+        with self.image.open("r+b") as image:
+            image.seek(512 + 2 * 40)
+            image.write((41).to_bytes(2, "little"))
+            image.seek(73 * 512 + 0x20000)
+            image.write(b"!")
+        debug("state\n", options=self.options, success=False)
 
     def test_hello(self):
         self.pack(EXAMPLES / "hello.asm")

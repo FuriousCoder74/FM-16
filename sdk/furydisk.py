@@ -5,7 +5,7 @@ import mmap
 import furyfs2
 from pathlib import Path
 
-from disk import (tree, contents, SECTORS, CLUSTER, CLUSTER_LIMIT, FIRST_RESOURCE, LINK, RECORD, ROOT, SECTOR,
+from disk import (tree, contents, SECTORS, CLUSTER, CLUSTER_LIMIT, first_resource, LINK, RECORD, ROOT, SECTOR,
                   Entry, catalog, cluster_count, read_disk, report, resource_name)
 from outputs import write_output
 
@@ -15,7 +15,7 @@ def allocate(files, name, size):
     slot = next((i for i in range(1, CLUSTER//RECORD.size) if i not in slots), None)
     if slot is None:
         raise ValueError('directory full')
-    start = FIRST_RESOURCE
+    start = first_resource(files['BOOT.EXE'].size)
     for entry in sorted(files.values(), key=lambda e: e.cluster):
         if not entry.slot:
             continue

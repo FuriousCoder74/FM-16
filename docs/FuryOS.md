@@ -1,4 +1,4 @@
-# FuryOS 2.0 monitor and programming reference
+# FuryOS 2.1 monitor and programming reference
 
 ## Working with several disks
 
@@ -197,8 +197,24 @@ pipe instructions remain available.
 
 ## Image layout and tools
 
-The ROM accepts 2–127 whole sectors, including a 512-byte header sector
-with a 32-byte header and 1–20 ordered 24-byte descriptors. Payload bytes
+FuryOS 2.1 accepts both FM16 executable versions. The [SDK](FurySDK.md#larger-executables)
+defaults to v1 for compatibility with older ROMs.
+
+| Format | Total sectors | Maximum file size |
+|---|---:|---:|
+| v1 | 2–127 | 65,024 bytes |
+| v2 | 2–3,073 | 1,573,376 bytes |
+
+Both use a 512-byte header sector with a 32-byte header and 1–20 ordered
+24-byte descriptors. All fields are little-endian. Set the word at offset 4
+to the version. The file size at offset 24 and each descriptor's destination
+offset, source offset, stored length and memory length at offsets 4, 8, 12
+and 16 are 32-bit fields. V2 uses both halves for stored data. The ROM
+checks the directory length, chain and every descriptor before unlocking
+PRAM. Zero-fill descriptors have flag 1, zero stored length and no payload.
+Use zero for their source. Other flags and reserved fields must be zero.
+
+Payload bytes
 start at or after 512. Stored ranges and destination ranges increase without
 overlap. Use `sdk/boot.py`'s `pack_segments` for precise placement. Tuples
 contain the region name, byte offset and either bytes or an integer zero-fill
@@ -207,6 +223,11 @@ stored PRAM. The initial stack must be even in DRAM or at its upper limit.
 Only the first 64 KiB of DRAM is available for preload. Higher banks serve
 as scratch for headers, partial sectors, the FAT, directories and the stack.
 The regular assembler packaging path retains the original padded layout.
+V2 can preload all 256 KiB of PRAM, 1,024 KiB of VRAM, 128 KiB of ARAM
+and 64 KiB of LUT in addition to the first 64 KiB of DRAM. Large reads
+follow the FAT in order, with a scratch sector for partial transfers.
+An I/O failure returns to the monitor with PRAM locked. A subsequent
+launch must reload the program because some bytes may have changed.
 
 FuryFS2 uses a 256 MiB raw image with 524,288 sectors of 512 bytes.
 Sector zero holds the header, serial and label. Sectors 1–128 contain

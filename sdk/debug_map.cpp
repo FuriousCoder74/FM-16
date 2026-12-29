@@ -151,8 +151,17 @@ bool SourceMap::mounted(const Machine &m) const {
         read(&disk[root + 14]) != 3)
         return false;
     auto size = load32(&disk[root + 16]);
-    return size >= 1024 && size <= 127 * 512 && size % 512 == 0 &&
-           identity(std::span(disk).subspan(start, size)) == boot;
+    auto version = read(&disk[start + 4]);
+    auto limit = version == 1 ? 127u : version == 2 ? 3073u : 0u;
+    if (size < 1024 || size > limit * 512 || size % 512 || load32(&disk[start + 24]) != size)
+        return false;
+    // SDK maps describe contiguous boot bytes. Reject a redirected FAT chain
+    // even when the original sectors are still present on the medium.
+    auto last = 2 + (size + 2047) / 2048;
+    for (Addr cluster = 3; cluster <= last; ++cluster)
+        if (read(&disk[512 + 2 * cluster]) != (cluster == last ? 0xffffu : cluster + 1))
+            return false;
+    return identity(std::span(disk).subspan(start, size)) == boot;
 }
 void SourceMap::load(const Machine &m, const string &path) {
     Reader r(path);

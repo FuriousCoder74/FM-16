@@ -12,6 +12,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'sdk'))
 from boot import inspect_exe, pack, pack_segments
+import disk
+import studio
 from disk import inspect_disk
 
 EMULATOR = sys.argv.pop(1)
@@ -60,12 +62,51 @@ class Packaging(unittest.TestCase):
         self.assertEqual(primary.split(' regs ')[1].split()[7], '600d')
         self.assertEqual(worker.split(' regs ')[1].split()[0], '0')  # EXIT resets the peer
 
+    def test_v2_allocation(self):
+        source = self.folder / 'large.asm'
+        source.write_text('halt\n.org 0x10000\n')
+        cli('furypack.py', 'pack', source, self.exe, fails=True)
+        cli('furypack.py', 'pack', '--exe-version', '2', source, self.exe)
+        exe = self.exe.read_bytes()
+        self.assertEqual(len(exe), 66048)
+        self.assertEqual(inspect_exe(exe)['version'], 2)
+        bad = bytearray(exe)
+        bad[4] = 1
+        with self.assertRaises(ValueError):
+            inspect_exe(bad)
+        cli('disk.py', '--exe', self.exe, self.disk, '--raw', f'FIRST={source}')
+        image, files = disk.read_disk(self.disk)
+        self.assertEqual(files['FIRST'].cluster, 36)
+        self.assertEqual(disk.report(files)['free_resource_bytes'],
+                         (disk.CLUSTER_LIMIT-37)*disk.CLUSTER)
+        self.assertEqual(disk.read_boot(self.disk), exe)
+        self.assertEqual(len(disk.tree(image)['BOOT.EXE']['clusters']), 33)
+        cli('furydisk.py', 'delete', self.disk, 'BOOT.EXE', self.folder/'bad', fails=True)
+        added = self.folder/'with-data.f32'
+        cli('furydisk.py', 'add', self.disk, 'SECOND', source, added)
+        self.assertEqual(disk.read_disk(added)[1]['SECOND'].cluster, 37)
+        self.assertEqual(disk.read_boot(added), exe)
+        # Studio can shrink, then grow without moving an existing resource.
+        small = pack({'PRAM': b'xx'})
+        shrunk = studio.edit(image, files, 'boot', None, small)
+        self.assertEqual(disk.catalog(shrunk)['FIRST'].cluster, 36)
+        self.assertEqual(studio.edit(shrunk, disk.catalog(shrunk), 'boot', None, exe), image)
+        fixed = disk.build(small, [], set(), [f'FIXED={source}'])
+        with self.assertRaises(ValueError):
+            studio.edit(fixed, disk.catalog(fixed), 'boot', None, exe)
+
+    def test_v2_destinations(self):
+        for name, size in [('PRAM', 262144), ('DRAM', 65536), ('VRAM', 1048576),
+                           ('ARAM', 131072), ('LUT', 65536)]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                pack_segments([('PRAM', 0, b'xx'), (name, size-1, b'xx')], version=2)
+
     def test_bad_executable(self):
         for sections in ({}, {'ROM': b'x'}, {'DRAM': b'x'}, {'PRAM': bytes(64513)}):
             with self.assertRaises(ValueError):
                 pack(sections)
         good = pack({'PRAM': b'xx', 'LUT': b'y'})
-        for offset, value in [(0, 0), (4, 2), (8, 512), (12, 1), (16, 6), (18, 1), (20, 64),
+        for offset, value in [(0, 0), (4, 3), (8, 512), (12, 1), (16, 6), (18, 1), (20, 64),
                               (24, 1024), (28, 1), (32, 1), (33, 1), (36, 2), (40, 0),
                               (44, 0), (48, 513), (52, 1), (56, 0), (56, 5), (64, 512)]:
             with self.subTest(offset=offset, value=value), self.assertRaises(ValueError):

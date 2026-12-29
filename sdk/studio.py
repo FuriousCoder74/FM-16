@@ -117,9 +117,13 @@ def edit(image, files, action, name, data):
     result = bytearray(image)
     if action=='boot':
         boot.inspect_exe(data)
-        area = disk.cluster_offset(disk.FIRST_RESOURCE)-disk.BOOT
+        end = disk.first_resource(len(data))
+        checked(all(e.cluster >= end for e in files.values() if e.slot),
+                'Larger boot file would overlap resources. Build a new disk instead.')
+        end = max(end, disk.first_resource(files['BOOT.EXE'].size))
+        area = disk.cluster_offset(end)-disk.BOOT
         result[disk.BOOT:disk.BOOT+area]=bytes(area)
-        for i in range(3,disk.FIRST_RESOURCE):
+        for i in range(3,end):
             disk.LINK.pack_into(result,disk.SECTOR+i*2,0)
         disk.Entry('BOOT.EXE',0,3,len(data)).write(result,data)
     elif action=='add':

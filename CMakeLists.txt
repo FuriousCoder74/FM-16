@@ -248,6 +248,11 @@ add_executable(file_checks tests/files.cpp)
 target_link_libraries(file_checks PRIVATE machine)
 add_dependencies(file_checks services_disk diagnostic furyos)
 add_test(NAME native_files COMMAND file_checks)
+add_executable(loader_checks tests/loader.cpp)
+target_link_libraries(loader_checks PRIVATE machine)
+add_dependencies(loader_checks furyos)
+add_test(NAME executable_v2 COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/loader.py $<TARGET_FILE:loader_checks>)
 
 add_executable(paint_checks tests/paint.cpp)
 target_link_libraries(paint_checks PRIVATE machine)

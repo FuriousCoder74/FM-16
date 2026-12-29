@@ -88,7 +88,7 @@ def lines(path,parents=(),inputs=None,debug=None):
                 raise ValueError(f'{path}:{i}: {line}: {error}') from error
         elif line:yield f'{path}:{i}',line
 
-def assemble(path,inputs=None,module=None,debug=None):
+def assemble(path,inputs=None,module=None,debug=None,*,padding=None):
     src=list(lines(path,inputs=inputs,debug=debug))
     symbols=regs.copy()
     for resolve in (False,True):
@@ -144,6 +144,8 @@ def assemble(path,inputs=None,module=None,debug=None):
                 if op in ('.BYTE','.WORD'):check(bool(args))
                 if op=='.ORG':
                     size=val(args[0])-pc
+                    if resolve and padding is not None and size > 0:
+                        padding.append((section,pc,size))
                     check(0<=size<=limit-len(buf), f'.org must advance within {section}');buf.extend(bytes(size))
                 elif op=='.EQU':
                     define(args[0],val(args[1]))

@@ -25,12 +25,13 @@ def project(manifest, inputs):
     config = json.loads(manifest.read_text(), object_pairs_hook=unique)
     require(type(config) is dict and type(config.get('version')) is int and config['version']==1,
             'expected a version 1 project')
-    fields = set(config) - {'resources','test','version'}
+    version = config.get('exe_version', 1)
+    fields = set(config) - {'resources','test','version','exe_version'}
     require(fields in ({'source'},{'modules','entry'}), 'choose source or modules and entry')
     root = manifest.parent
     if 'source' in config:
         sections, symbols = assemble(root/string(config['source']), inputs)
-        exe, symbol_map = pack(sections), symbol_bytes(symbols)
+        exe, symbol_map = pack(sections, version=version), symbol_bytes(symbols)
     else:
         modules = config['modules']
         require(type(modules) is list and modules and identifier(string(config['entry']).upper()),
@@ -43,7 +44,7 @@ def project(manifest, inputs):
                 path = Path(tmp)/f'{i}.fmo'
                 path.write_bytes(module.serialize(sections))
                 paths.append(path)
-            exe, symbol_map = link(paths,config['entry'])
+            exe, symbol_map = link(paths,config['entry'], version=version)
     resources = config.get('resources',[])
     require(type(resources) is list, 'expected an array of resources')
     sources = []

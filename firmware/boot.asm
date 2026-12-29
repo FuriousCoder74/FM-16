@@ -501,7 +501,7 @@ check_error: .string " KIB     FAILED"
 check_ok: .string " KIB     OK         "
 version_text:
 .byte 10
-.string "FURYOS  2.0"
+.string "FURYOS  2.1"
 .byte 10,10,0
 devices: .string "FURYLINK     INSTALLED DEVICES  "
 .byte 0
@@ -532,7 +532,7 @@ helptext: .string "HELP FILES   MEM   DIR   DISKINFO   VOLUMES   DEVICES\nDISKLO
 invalid: .string "DISK ERROR OR UNSUPPORTED BOOT IMAGE."
 .byte 10,0
 .byte 0
-.org 0xf018b0
+.org 0xf01960
 .include "drive.inc"
 .org 0xf02000
 .include "storage.inc"

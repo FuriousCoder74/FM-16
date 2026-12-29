@@ -6,6 +6,36 @@ For the experimental Gemini-16 C and C++ cross-compilers, see [FuryCC](FuryCC.md
 
 For CPU instructions, hardware registers and runnable programs, see the [FM-16 system and Gemini-16 guide](system/FM-16.pdf) and its [FuryASM examples](system/examples/).
 
+## Larger executables
+
+FuryOS 2.1 adds [FM16 v2](FuryOS.md#image-layout-and-tools). Request it
+explicitly for a new build. For example, to build a v2 copy of Diagnostics
+and inspect its allocation, run the following from the repository root.
+
+```sh
+python3 sdk/furypack.py pack --exe-version 2 demos/diagnostic.asm build/diagnostic-v2.exe
+python3 sdk/disk.py --exe build/diagnostic-v2.exe build/diagnostic-v2.f32
+python3 sdk/furypack.py inspect --disk --budget build/diagnostic-v2.f32
+```
+
+The same `--exe-version 2` option works with assembly input to `disk.py`,
+`furyld.py` and `furycc.py`. An already packed executable carries its own
+version. For a FuryBuild project, keep `"version": 1` and add
+`"exe_version": 2`. Python callers can pass `version=2` to `boot.pack` or
+`boot.pack_segments`. Omitting the option preserves v1 packaging.
+
+The flat disk builder starts BOOT.EXE at cluster 3. Resources start at
+`max(35, 3 + ceil(boot_bytes / 2048))`. A 65,536-byte file still leaves
+the first resource at sector 200. A 66,048-byte file moves it to sector
+204. Check the reported LBA before using fixed-sector reads. Studio
+refuses to expand a boot file into an existing resource. Rebuild a fresh
+image with named resources if more space is needed.
+
+To cross banks beyond signed PC-relative reach, load the low and high
+halves of a target into an even register pair and use `CALLR` or `JMPR`.
+The linker continues to reject out-of-range relative branches. The C and
+C++ compilers keep their existing near pointers and static data limits.
+
 ## FuryDrive images
 
 ```sh

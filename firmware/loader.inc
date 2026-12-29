@@ -40,7 +40,7 @@ ld r10,[r4]
 ld r0,[r4],2
 ldi r1,0
 cmp r0,r1
-jnz reject
+jnz find_boot
 ; File size is a multiple of 512 in [1024,65024].
 mov r7,r10
 ldi r0,511
@@ -79,12 +79,32 @@ jnz reject
 ldi r0,72
 call sector
 jnz reject
+; R7:R10 = directory length (high:low). The flat path exhausted R7.
 check_header:
 ldi r3,240
 ldi r2,header&65535
-ldi r6,4
+ldi r6,2
 call verify
 jnz reject
+ld r0,[r4]
+dec r0
+jnz check_v2
+test r7,r7
+jnz reject
+jmp version_ok
+check_v2:
+dec r0
+jnz reject
+version_ok:
+ld r0,[r4],2
+ldi r1,32
+cmp r0,r1
+jnz reject
+ldi r4,8
+ld r0,[r4],2
+ldi r1,4
+cmp r0,r1
+jc reject
 ld r0,[r4]
 ld r1,[r4],4
 or r0,r1
@@ -103,11 +123,11 @@ ld r0,[r4],4
 test r0,r0
 jnz reject
 stack_ok:
-ld r7,[r4],8
-test r7,r7
+ld r11,[r4],8
+test r11,r11
 jz reject
 ldi r1,21
-cmp r7,r1
+cmp r11,r1
 jc reject
 ldi r4,18
 ldi r2,trailer&65535
@@ -117,23 +137,22 @@ jnz reject
 ld r0,[r4]
 cmp r0,r10
 jnz reject
-ldi r4,26
-ldi r6,3
+ld r0,[r4],2
+cmp r0,r7
+jnz reject
+ldi r4,28
+ldi r6,2
 call verify
 jnz reject
-; Sorted disjoint destination ranges. R8 is the first unused source byte,
+; Sorted disjoint destination ranges. R3:R8 is the first unused source byte,
 ; R9 the previous kind, R6 the previous end bank, R2 the end offset.
 ldi r8,512
 ldi r9,0
 ldi r6,0
 ldi r2,0
-mov r11,r7
+ldi r3,0
 validate:
 ld r0,[r4],2
-ld r1,[r4],10
-or r0,r1
-ld r1,[r4],14
-or r0,r1
 ld r1,[r4],20
 or r0,r1
 ld r1,[r4],22
@@ -195,39 +214,60 @@ ldi r1,256
 cmp r0,r1
 jnz reject
 ld r0,[r4],12
-test r0,r0
+ld r1,[r4],14
+or r0,r1
+ld r1,[r4],10
+or r0,r1
 jnz reject
 jmp validated
 stored_segment:
-ld r0,[r4],18
-test r0,r0
-jnz reject
-ld r0,[r4],8
-cmp r0,r8
+; Compare full offsets before adding. Length already fits its region.
+ld r0,[r4],10
+cmp r0,r3
 jnc reject
-mov r8,r0
+jnz source_ok
+ld r1,[r4],8
+cmp r1,r8
+jnc reject
+source_ok:
+mov r3,r0
+ld r8,[r4],8
+ld r0,[r4],14
+ld r1,[r4],18
+cmp r0,r1
+jnz reject
+add r3,r0
+jc reject
 ld r0,[r4],12
 ld r1,[r4],16
 cmp r0,r1
 jnz reject
 add r8,r0
-jc reject
+jnc source_end
+inc r3
+jz reject
+source_end:
+cmp r7,r3
+jnc reject
+jnz within_file
 cmp r10,r8
 jnc reject
+within_file:
 test r9,r9
 jnz validated
 ; Mark entry only if its instruction is contained in stored code.
+push r3
 ldi r0,0
 ldi r1,17
 ld r3,[r0],10
 ld r0,[r0],8
 ld r1,[r4],6
 cmp r3,r1
-jnc validated
+jnc entry_done
 jnz entry_end
 ld r1,[r4],4
 cmp r0,r1
-jnc validated
+jnc entry_done
 entry_end:
 inc r0
 jnz entry_hi
@@ -235,13 +275,15 @@ inc r3
 entry_hi:
 cmp r3,r6
 jnc mark_entry
-jnz validated
+jnz entry_done
 cmp r0,r2
-jc validated
+jc entry_done
 mark_entry:
 ldi r0,30
 ldi r1,17
 st r1,[r0]
+entry_done:
+pop r3
 validated:
 ldi r1,24
 add r4,r1
@@ -252,9 +294,10 @@ ldi r1,17
 ld r0,[r0]
 test r0,r0
 jz reject
-push r7
 call cue_handoff
-pop r7
+ldi r4,16
+ldi r5,17
+ld r7,[r4]
 ldi r4,32
 ldi r0,0
 st r0,[r12],PROTECT-MODEL
@@ -271,7 +314,9 @@ ld r2,[r4],4
 ld r0,[r4],6
 add r3,r0
 ld r6,[r4],16
+ld r9,[r4],18
 ld r10,[r4],8
+ld r8,[r4],10
 ld r0,[r4]
 ldi r1,256
 test r0,r1
@@ -281,18 +326,27 @@ payload:
 mov r0,r10
 ldi r1,9
 shr r0,r1
+mov r11,r8
+ldi r1,7
+shl r11,r1
+or r0,r11
 ldi r11,511
 and r11,r10
 jnz partial
 ldi r1,1
 test r2,r1
 jnz partial
+; Cap a direct transfer at 127 sectors so its byte count fits R11.
+ldi r1,127
+test r9,r9
+jnz direct_chunk
 ldi r1,512
 cmp r6,r1
 jnc partial
 mov r1,r6
 ldi r11,9
 shr r1,r11
+direct_chunk:
 mov r11,r1
 push r2
 push r3
@@ -319,6 +373,8 @@ st r0,[r12],D2_SRC_H-MODEL
 ldi r0,512
 sub r0,r11
 mov r11,r0
+test r9,r9
+jnz copy_bytes
 cmp r6,r0
 jc copy_bytes
 mov r11,r6
@@ -334,7 +390,15 @@ jnc same_bank
 inc r3
 same_bank:
 add r10,r11
+jnc same_source_bank
+inc r8
+same_source_bank:
 sub r6,r11
+jc remaining
+dec r9
+remaining:
+mov r0,r9
+or r0,r6
 jnz payload
 jmp segment_done
 zero_range:
@@ -343,8 +407,7 @@ st r0,[r12],D2_SRC-MODEL
 ldi r0,240
 st r0,[r12],D2_SRC_H-MODEL
 st r6,[r12],D2_LEN-MODEL
-ld r0,[r4],18
-st r0,[r12],D2_LEN_H-MODEL
+st r9,[r12],D2_LEN_H-MODEL
 ldi r0,9
 call payload_dma
 segment_done:
@@ -352,6 +415,20 @@ ldi r1,24
 add r4,r1
 dec r7
 jnz load_segment
+; Media can change during a final scratch copy or a long zero fill.
+ldi r6,session
+ldi r7,19
+ld r0,[r6],device
+test r0,r0
+jz launch_internal
+call drive_check
+jmp launch_ok
+launch_internal:
+ld r0,[r6],volume
+ld r1,[r12],MEDIA_GEN-MODEL
+cmp r0,r1
+jnz reject
+launch_ok:
 ldi r0,1
 st r0,[r12],PROTECT-MODEL
 ldi r0,0
@@ -405,6 +482,7 @@ ldi r0,1
 st r0,[r12],PROTECT-MODEL
 ldi r0,0
 st r0,[r12],TOKEN-MODEL
+st r0,[r12],CHANNEL-MODEL
 call disk_buzz
 ld r0,[r12],MEDIA-MODEL
 ldi r1,0
@@ -435,7 +513,14 @@ dec r1
 jnz boot_name
 ldi r10,name_copy
 ldi r11,19
+; The fallback must resolve the same medium as the fast path.
+ld r0,[r6],volume
+push r0
 call mount_selected
+pop r0
+ld r1,[r6],volume
+cmp r0,r1
+jnz disk_error
 jmp run_mounted
 sector:
 push r2
@@ -488,8 +573,7 @@ record:
 .word 0,0,0,3
 header:
 .string "FM16"
-.word 1,32,0,0,0,20
-trailer: .word 0,32,0,0,0,0
+trailer: .word 0,32,0,0,0
 banks: .word 0,16,32,48,50
 payload_dma:
 st r2,[r12],D2_DST-MODEL
