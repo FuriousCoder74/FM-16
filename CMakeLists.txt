@@ -157,9 +157,10 @@ add_custom_command(OUTPUT Sunstone.f32
 add_custom_target(sunstone ALL DEPENDS Sunstone.f32)
 add_test(NAME sunstone COMMAND Python3::Interpreter ${sunstone_dir}/checks.py ${CMAKE_CURRENT_BINARY_DIR})
 set(paint_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/prismpaint)
-add_custom_command(OUTPUT frames.art scene.map mix.lut paint.pal
+set(paint_assets frames.art scene.map mix.lut paint.pal canvas.inf large.img paint.asm tools.rgb tools.spr sets.pal mixer.bin)
+add_custom_command(OUTPUT ${paint_assets}
  COMMAND Python3::Interpreter ${paint_dir}/assets.py . demos/tidepool/sea.pal
- DEPENDS tidepool demos/tidepool/sea.pal ${paint_dir}/assets.py VERBATIM)
+ DEPENDS tidepool demos/tidepool/sea.pal ${paint_dir}/assets.py ${paint_dir}/toolbar.py firmware/assets.inc VERBATIM)
 foreach(program studio system)
  add_custom_command(OUTPUT ${program}.exe
  COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/sdk/furypack.py pack ${paint_dir}/${program}.asm ${program}.exe
@@ -167,12 +168,13 @@ foreach(program studio system)
  sdk/furypack.py sdk/furyasm.py sdk/boot.py sdk/outputs.py spec/contract.py VERBATIM)
 endforeach()
 add_custom_command(OUTPUT PrismPaint.f32 COMMAND Python3::Interpreter
- ${CMAKE_CURRENT_SOURCE_DIR}/sdk/disk.py ${CMAKE_CURRENT_SOURCE_DIR}/demos/prismpaint/main.asm PrismPaint.f32
+ ${CMAKE_CURRENT_SOURCE_DIR}/sdk/disk.py paint.asm PrismPaint.f32
  --raw CANVAS.IMG=demos/tidepool/sunset.img --raw ART.PAL=paint.pal
  --raw SYSTEM.EXE=system.exe --raw STUDIO.EXE=studio.exe --raw FRAMES.ART=frames.art --raw SCENE.MAP=scene.map --raw MIX.LUT=mix.lut
- DEPENDS frames.art scene.map mix.lut paint.pal studio.exe system.exe ${paint_dir}/screen.inc ${paint_dir}/io.inc
+ --raw CANVAS.INF=canvas.inf --raw LARGE.IMG=large.img
+ DEPENDS ${paint_assets} studio.exe system.exe ${paint_dir}/screen.inc ${paint_dir}/io.inc
  tidepool demos/tidepool/sunset.img demos/tidepool/sea.pal
- demos/prismpaint/main.asm demos/prismpaint/panel.inc demos/prismpaint/peripherals.inc demos/furylink/probe.inc
+ demos/prismpaint/main.asm ${paint_dir}/view.inc ${paint_dir}/mixer.inc ${paint_dir}/tools.inc ${paint_dir}/files.inc demos/prismpaint/panel.inc demos/prismpaint/peripherals.inc demos/furylink/probe.inc
  sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py VERBATIM)
 add_custom_target(prism_paint ALL DEPENDS PrismPaint.f32)
 

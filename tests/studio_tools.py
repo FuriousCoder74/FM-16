@@ -67,6 +67,19 @@ class StudioTools(unittest.TestCase):
         im['palette'][7] = (c & ~31) | ((c+1) & 31)
         self.assertEqual(self.ask('painting',input=saved),im)
 
+    def test_paint_sizes(self):
+        palette = self.demo['paintColors']
+        for w,h in [(1,1),(217,150),(321,9),(640,400)]:
+            pixels = [i%256 for i in range(w*h)]
+            data = dict(width=w,height=h,pixels=pixels,colors=palette)
+            path = self.folder/f'{w}x{h}.f32'
+            self.ask('export',kind='paintdisk',data=data,output=path)
+            self.assertEqual(self.ask('painting',input=path),
+                             dict(width=w,height=h,pixels=pixels,palette=palette))
+        for w,h in [(641,400),(320,401),(0,10),(2,2)]:
+            self.ask('export',kind='paintdisk',fails=True,output=self.folder/'bad',
+                     data=dict(data,width=w,height=h))
+
     def test_art_studio(self):
         art = self.ask('painting',input=RES/'PrismPaint.f32',suite=True)
         art['frames'][3][17] = 59

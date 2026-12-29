@@ -2,7 +2,112 @@
 #include <iostream>
 using namespace fm;
 #define CHECK(x) do { if (!(x)) { std::cerr << __LINE__ << " failed " #x " pc " << std::hex << m.cpu[0].pc << " fault " << m.cpu[0].fault << " mode " << m.video.mode << " reg " << m.reg(DISK_STATUS) << "\n"; return 1; } } while (0)
+static int editor(){
+    Machine m;
+    m.load(file("furyos.bin"));
+    CHECK(m.mount(file("PrismPaint.f32"),true));
+    m.run(85000000);
+    auto key=[&](Word k, Tick delay=2000000){
+        m.key(k,true); m.run(delay);
+        m.key(k,false); m.run(600000);
+    };
+    constexpr int paper=0x100400,screen=0x200000;
+    // Use physical coordinates to exercise the actual panel and both screen modes.
+    auto point=[&](int x,int y,int buttons) {
+        m.mouse(x-m.reg(MX),y-m.reg(MY),buttons);
+        m.run(2300000);
+    };
+    auto click=[&](int x,int y){point(x,y,1);point(x,y,0);};
+    CHECK(m.reg(SPRITE_COUNT)==4 && m.video.frame[26*640+514]==0x230e);
+    click(540,304); click(90,74); // New, high resolution
+    CHECK(m.video.mode==4 && m.reg(SPRITE_COUNT)==16);
+    CHECK(m.video.frame[26*640+514]==0x230e && !m.reg(VIDEO_ERR));
+    click(540,94); click(510,321); // Flood across all four DRAM banks.
+    m.run(170000000);
+    CHECK(std::all_of(m.mem.begin()+paper,m.mem.begin()+paper+256000,[](Byte b){return b==7;}));
+    click(540,276);
+    CHECK(m.mem[paper+255999]==0);
+    // The hotspot of an even brush is its upper-left central pixel.
+    for(int size : {2,3,4}) {
+        click(526+(size-1)*20,180);
+        click(178,75);
+        int left=178-(size-1)/2, top=75-(size-1)/2;
+        for(int y=top-1;y<=top+size;y++)
+            for(int x=left-1;x<=left+size;x++){
+                bool inside=x>=left && x<left+size && y>=top && y<top+size;
+                CHECK(m.mem[paper+y*640+x]==(inside ? 7 : 0));
+            }
+        key('E'); key('2'); click(178,75);
+        CHECK(m.mem[paper+75*640+178]==0 && m.mem[paper+76*640+179]==0);
+        key('D'); key('N'); key('2');
+    }
+    click(606,180); // 5-pixel brush
+    click(382,305); // paper + 305*640 + 384 starts bank 19
+    CHECK(m.mem[paper+305*640+380]==7 && m.mem[paper+305*640+384]==7);
+    CHECK(m.mem[paper+305*640+385]==0);
+    click(610,68); click(384,305); // Erase
+    CHECK(m.mem[paper+305*640+381]==7 && m.mem[paper+305*640+382]==0);
+    click(540,276); // Undo
+    CHECK(m.mem[paper+305*640+382]==7);
+    click(540,360); // Side
+    CHECK(m.video.frame[26*640+2]==0x230e && m.mem[paper+26*640+2]==0);
+    click(28,122); // Copy, drag backwards
+    point(384,307,1); point(380,303,1); point(380,303,0);
+    click(638,398); // Paste clipped at both edges
+    CHECK(m.mem[paper+255999]==7 && m.mem[paper+399*640]==0);
+    click(94,360); // Hide
+    CHECK(!m.reg(SPRITE_COUNT));
+    key('J'); click(26,360);
+    click(540,154); click(320,300); // Zoom
+    CHECK(m.mem[screen+2*(303-200)*640+2*(380-160)]==7);
+    click(526,180); click(21,31); // Single pixel at 2x
+    CHECK(m.mem[paper+215*640+170]==7 && m.mem[paper+215*640+171]==0);
+    CHECK(m.mem[screen+31*640+21]==7 && m.mem[screen+31*640+22]==0);
+    click(602,154); // 1x
+    click(606,210); click(64,74); // Palette sets, grayscale
+    CHECK(m.video.palette[0]==0 && m.video.palette[255]==65535);
+    const Word gray=m.video.palette[7], neighbor=m.video.palette[8];
+    click(574,210); // RGB
+    click(64,150); click(575,214); click(64,276);
+    CHECK(m.video.palette[8]==gray && m.video.palette[9]==0x07e0);
+    click(160,350); // Cancel
+    CHECK(m.video.palette[7]==gray && m.video.mode==4);
+    key('M'); click(64,150); click(575,214); click(64,276);
+    key(13);
+    CHECK(m.video.palette[7]==0x07e0 && m.mem[paper+255999]==7);
+    key('U');
+    CHECK(m.video.palette[7]==gray);
+    click(574,210);
+    point(64,150,1); point(160,150,1); point(160,150,0);
+    click(448,212); click(544,278);
+    click(450,352); // Apply a non-primary color
+    constexpr Word mixed=(6<<11)|(48<<5)|30;
+    CHECK(m.video.palette[7]==mixed && m.video.palette[8]==neighbor);
+    click(540,334); // Save, including last chunk and palette
+    m.run(450000000);
+    CHECK(m.disk.dirty && !m.disk.busy && !m.reg(SPRITE_COUNT));
+    key(13);
+    CHECK(m.mem[paper+255999]==7 && m.mem[paper+215*640+170]==7);
+    key('N');key('3');
+    for (char c : std::string("37\r19\r")) key(c);
+    CHECK(m.video.mode==1 && m.mem[paper]==0);
+    click(72,36);
+    CHECK(m.mem[paper+37*19-1]==7 && m.mem[screen+18*320+36]==7);
+    click(74,36);
+    CHECK(m.mem[paper+37*19]==0 && m.mem[screen+18*320+37]==1);
+    click(610,304); // Open
+    m.run(280000000);
+    CHECK(m.video.mode==4 && m.reg(SPRITE_COUNT)==16 && m.mem[paper+255999]==7);
+    CHECK(m.mem[paper+215*640+170]==7 && m.video.palette[255]==65535);
+    CHECK(m.video.palette[7]==mixed);
+    CHECK(!m.reg(VIDEO_ERR) && m.reg(GPU)==2 && !m.cpu[0].fault);
+    key('U');
+    CHECK(m.video.mode==1 && m.mem[paper+37*19-1]==7);
+    return 0;
+}
+
 int main(){
+    if (editor()) return 1;
     Machine m;
     m.load(file("furyos.bin"));
     CHECK(m.mount(file("PrismPaint.f32"),true));

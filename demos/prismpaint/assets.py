@@ -1,5 +1,6 @@
 """Four 16px animation cels, map entries and XOR lookup table."""
 import colorsys
+import toolbar
 from pathlib import Path
 from struct import pack
 import sys
@@ -29,3 +30,7 @@ for y in range(14):
         r,g,b = (round(component*top) for component,top in zip(rgb,(31,63,31)))
         palette.extend(pack('<H',(r<<11)|(g<<5)|b))
 (root/'paint.pal').write_bytes(palette)
+
+(root/'canvas.inf').write_bytes(pack('<4sHH', b'PP01', 320, 200))
+(root/'large.img').write_bytes(bytes(256000))
+toolbar.build(root, palette)
