@@ -75,7 +75,7 @@ Validate schema, slot types, geometry, duplicate files, access and expected imag
 
 ## D. Application-facing file services · point 7
 
-Extend [INT 3](FuryOS.md#int-3-files) without changing selectors 0–12. Proposed selectors are provisional until the ROM budget and calling convention review.
+Extend [INT 3](FuryOS.md#int-3-files) without changing selectors 0–12. The [version 1 request](FuryOS.md#file-management-request-v1) fits in the original ROM.
 
 | Selector | Operation | Required behavior |
 |---|---|---|
@@ -103,7 +103,7 @@ Primary integration points include [firmware](../firmware/), [SDK](../sdk/), [dr
 
 ## First implementation checkpoint
 
-Points 1–3 are implemented on the development branch. The [executable format](FuryOS.md#image-layout-and-tools) and [SDK options](FurySDK.md#larger-executables) are available for testing. The following checkpoint adds ordered boot selection. The settings schema and file service ABI remain provisional.
+Points 1–3 are implemented on the development branch. The [executable format](FuryOS.md#image-layout-and-tools) and [SDK options](FurySDK.md#larger-executables) are available for testing. The subsequent checkpoints cover ordered boot, saved setup and the file service ABI.
 
 | Measurement | main at `c026464` | v2 loader |
 |---|---:|---:|
@@ -117,11 +117,9 @@ Reproduce the map and timings with `python3 tools/rom_budget.py --build build/fu
 
 **ROM and workspace.** The increase of 286 bytes covers both launch paths. They share validation and transfers. Large internal files use the existing FAT walker. The small contiguous loader still avoids a full mount. The two words at session offsets 40 and 42 cache the cluster and its starting sector during launch. Header and edge buffers remain at `0x110000` and `0x110200`. The temporary register saves around entry validation and fallback mount each use one word at separate times. The existing ROM stack, MMIO and hardware limits are unchanged.
 
-**Remaining budget.** The startup routines use padding before the vector table and assets. A 16-byte reset record in low DRAM must be consumed before any guest preload. Host preferences require no ROM storage. For the file API, reuse the monitor's operations and FAT buffers. The monitor code from `FS_RENAME` through the start of `RUN_MOUNTED` alone spans 898 bytes, so copying those routines would consume most of the remaining space. Measure the shared implementation and stack before freezing the ABI. If needed, the 4,096-byte font contains only 24 distinct eight-byte rows. A 512-byte row index and 192-byte table would recover 3,392 bytes before decoder costs. That option requires timing checks and coordination with tools reading the font. It has not been applied. The fit of all remaining services is still unproven. A larger ROM or a graphical environment requires a separate decision.
-
 ## Ordered boot checkpoint
 
-Points 4–5 now support [session startup order](FuryOS.md#startup-and-recovery) in the desktop and Pi menus and on the CLI. Points 6 and 8 will add explicit media bindings and persistent preferences. Point 7 remains pending. No host path or permission is part of the boot record.
+Points 4–5 support [startup order](FuryOS.md#startup-and-recovery) in the desktop and Pi menus and on the CLI. No host path or permission is part of the boot record.
 
 | Byte offsets | Contents |
 |---|---|
@@ -131,6 +129,37 @@ Points 4–5 now support [session startup order](FuryOS.md#startup-and-recovery)
 | 8–12 | Unique byte IDs in priority order. 0 means internal. 1–4 select physical HD slots. Unused bytes are zero. |
 | 13–15 | Reserved zero |
 
-The [host writer](../core/boot_order.hpp) runs before the first tick. The [ROM reader](../firmware/startup.inc) copies and clears the record before testing any candidate. The POST probes use offset `0x3800` in each 16 KiB block, clear of this record. The private copy occupies `0x13FCD6–0x13FCE5`. The last word becomes the search index after validation. The next word holds the current error message address until handoff or return to the prompt. The ROM uses 32,060 bytes with 708 bytes of explicit padding and a largest gap of 400 bytes. With default startup, the first prompt loop takes 41,728,627 ticks and Diagnostics reaches PC zero at 44,743,761 ticks.
+The [host writer](../core/boot_order.hpp) runs before the first tick. The [ROM reader](../firmware/startup.inc) copies and clears the record before testing any candidate. The POST probes use offset `0x3800` in each 16 KiB block, clear of this record. The private copy occupies `0x13FCD6–0x13FCE5`. The last word becomes the search index after validation. The next word holds the current error message address until handoff or return to the prompt. At this checkpoint the ROM used 32,060 bytes with 708 bytes of explicit padding and a largest gap of 400 bytes. With default startup, the first prompt loop takes 41,728,627 ticks and Diagnostics reaches PC zero at 44,743,761 ticks.
 
 The [boot tests](../tests/boot_order.cpp) cover order reversal, two identically labelled HDs, disabled and ineligible devices, missing boot files, malformed records, Shift, corrupt media, media replacement, `BOOT:/`, repeat launch and `DISKLOAD`. The [loader tests](../tests/loader.py) also cold-boot the fragmented 560 KiB guest with the internal drive empty.
+
+## Saved setup and native file services checkpoint
+
+Points 6 and 8 use the [shared setup model](../core/setup.cpp). The
+[desktop guide](FuryOS.md#saved-setup) and [Pi guide](../pi/README.md#furyos-startup-order)
+cover startup bindings, read-only defaults and recovery. The version 1
+`fm16_setup` record stores order, filter, keypad mapping, speed display,
+volume and four card IDs. Each slot can additionally carry an access mode,
+file identity, FuryFS2 serial and hex-encoded UTF-8 path. Treat setup files
+and their backups as private. Recording comments contain image checksums
+and access modes. Replays require the caller to supply the media.
+
+Point 7 shares the monitor's FAT and data buffers. The two private paths
+occupy `0x127800–0x1278FF`. A single directory cursor and scan state
+occupy session offsets 226–249. The [management tests](../tests/management.py)
+exercise a fragmented source, a multi-cluster directory, protection,
+stale continuations and cross-volume copies. The [interruption test](../tests/management.cpp)
+changes the source generation after the first destination write and checks
+the stack, controller state and unpublished directory.
+
+The 4,096-byte font now occupies 704 bytes using a 512-byte row index and
+24 unique rows. DMA 0 still draws eight pixels at a time. No new MMIO,
+memory bank or boot hardware is needed.
+
+| Final build measurement | Value |
+|---|---:|
+| ROM bytes occupied | 29,706 |
+| Explicit padding | 3,062 |
+| Largest gap | 2,004 |
+| Empty drive to first prompt loop, ticks | 41,718,739 |
+| Diagnostics to PC zero, ticks | 44,736,457 |

@@ -435,23 +435,36 @@ blank: .word 0
 glyph:
 ldi r1,32
 sub r0,r1
-ldi r1,6
+push r3
+ldi r1,3
 shl r0,r1
 ldi r2,font&65535
 add r2,r0
+ldi r3,240
 mov r6,r8
 mov r7,r9
 ldi r4,8
 ldi r5,8
+st r5,[r12],D0_LEN-MODEL
+ldi r1,(font+512)&65535
 stroke:
-call copy
-add r2,r5
+lpmb r0,[r2]
+inc r2
+add r0,r1
+st r0,[r12],D0_SRC-MODEL
+st r6,[r12],D0_DST-MODEL
+st r7,[r12],D0_DST_H-MODEL
+st r5,[r12],ACK0-MODEL
+ldi r0,5
+st r0,[r12],D0_CTRL-MODEL
+wait 8
 ldi r0,640
 add r6,r0
 jnc stroke_end
 inc r7
 stroke_end: dec r4
 jnz stroke
+pop r3
 add r8,r5
 jc carry
 ret
@@ -530,6 +543,8 @@ invalid: .string "DISK ERROR OR UNSUPPORTED BOOT IMAGE."
 .include "storage.inc"
 .include "autoboot.inc"
 .org 0xf02c80
+.include "management.inc"
+.org 0xf03800
 .include "assets.inc"
 .org 0xf05e00
 .include "irq.inc"

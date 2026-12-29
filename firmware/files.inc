@@ -520,7 +520,7 @@ call fs_write
 call volume_sync
 ld r0,[r6],service
 test r0,r0
-jnz api_created
+jnz management_written
 ld r0,[r6],file_head
 test r0,r0
 jz ready
@@ -556,6 +556,7 @@ jnc fs_bad
 ret
 fs_rename:
 call fs_args
+rename_entry:
 ldi r0,0
 st r0,[r6],file_head
 call fs_writable
@@ -587,6 +588,7 @@ call compare
 jnz fs_syntax
 pop r10
 ldi r11,16
+delete_entry:
 call fs_edit
 push r4
 call fs_chain
@@ -615,6 +617,9 @@ ldi r3,18
 call fs_write
 call fs_flush_fat
 call volume_sync
+ld r0,[r6],service
+test r0,r0
+jnz api_ok
 jmp ready
 
 fs_zero_record:
@@ -655,6 +660,7 @@ ret
 
 fs_md:
 call fs_open
+make_directory:
 call fs_writable
 ldi r0,1
 st r0,[r6],file_kind

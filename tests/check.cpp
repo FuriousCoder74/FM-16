@@ -50,9 +50,10 @@ int main() {
         for (int d = 0; d < 4; ++d)
             for (int y = 0; y < 8; ++y)
                 for (int x = 0; x < 8; ++x) {
-                    auto glyph = ROM + 0x2e02 + (digits[d] - 32) * 64;
+                    auto font = ROM + 0x3982;
+                    auto row = boot.mem[font + (digits[d] - 32) * 8 + y];
                     auto pixel = boot.video.frame[(144 + y) * 640 + 112 + 8*d + x];
-                    if (pixel != boot.video.palette[boot.mem[glyph + 8*y + x]])
+                    if (pixel != boot.video.palette[boot.mem[font + 512 + row + x]])
                         return false;
                 }
         return true;
@@ -62,7 +63,7 @@ int main() {
     // POST expands the packed wordmark and draws the six-color underline.
     for (int y = 0; y < 20; ++y)
         for (int x = 0; x < 112; ++x) {
-            auto bits = read(&boot.mem[ROM + 0x3e02 + y*14 + (x/16)*2]);
+            auto bits = read(&boot.mem[ROM + 0x3c42 + y*14 + (x/16)*2]);
             CHECK(boot.video.frame[(36+y)*640+32+x] ==
                   ((bits & (0x8000 >> (x%16))) ? 0xffff : 0x0865));
         }

@@ -447,6 +447,7 @@ st r4,[r2],boot_drive
 ld r4,[r2],generation_hi
 st r4,[r2],boot_hi
 st r0,[r2],196
+st r0,[r2],cursor_page
 st r0,[r2],210
 st r0,[r2],48
 call clear_handlers

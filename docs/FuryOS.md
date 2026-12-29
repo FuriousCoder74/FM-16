@@ -73,7 +73,7 @@ build/fm16 build/furyos.bin 54000000 --link2 build/Hello-HD.f256 --boot internal
 For headless sessions, `--boot` accepts `ready` or a comma-separated list
 of distinct physical IDs from `internal` and `link1` through `link4`.
 Without the option, the ROM uses legacy internal startup. A recording
-with startup options notes the order, slots, media access, F32 checksums
+with startup options notes the order, slots, media access, image checksums
 and HD serials in comments. Supply the same order and media
 when replaying it. The recording does not mount or authorize any image.
 
@@ -223,7 +223,7 @@ conditions before reenabling them. See [the native service test](../tests/servic
 R0 selects an operation. Except for metadata, R0 returns 0 for success,
 1 for invalid request or I/O error, 2 for busy. Preserve R3–R13. File names
 and synchronous buffers must fit in 0x100000–0x10FFFF. Use one open file at
-a time. Legacy open replaces the previous handle. Calls 9–12 return busy while a file is open. Never issue competing
+a time. Legacy open replaces the previous handle. Calls 9–18 return busy while a file is open. Never issue competing
 raw disk commands or change the cached FAT during a file session.
 
 | R0 | Action | Arguments | Successful result |
@@ -241,6 +241,12 @@ raw disk commands or change the cached FAT during a file session.
 | 10 | Create path | R2:R3 path, R4:R5 positive byte length | Length in R1:R2 |
 | 11 | Volume info | R2 physical index (0 internal, 1–4 external), R4:R5 even address of 32 bytes in low DRAM | Sector count in R1:R2 |
 | 12 | Flush | R2 physical index | External backing synchronized. Internal persistence remains frontend-managed |
+| 13 | Stat path | Request block, path to an entry | One record and media generation |
+| 14 | List directory | Request block, directory path and token | Up to eight records, count, end flag, next token and generation |
+| 15 | Make directory | Request block, new path | Directory created |
+| 16 | Rename | Request block, existing path and unused basename | Entry renamed within its parent |
+| 17 | Copy file | Request block, source and unused destination paths | New file published after data transfer |
+| 18 | Delete file | Request block, file path and flags = 1 | File removed |
 
 The volume descriptor contains type (u16), flags (u16), sectors (u32),
 generation (u32), filesystem version (u16), sectors per cluster (u16),
@@ -254,6 +260,53 @@ read to completion before another operation. The single outstanding request
 uses DMA 1. Internal transfers signal disk event bit 9. External transfers use FuryLink event 11 and DMA 1 completion. Poll for the final status. Its destination must stay in one
 64 KiB bank. To stream a larger resource, submit successive sectors or use
 the raw disk controller for a known contiguous extent.
+
+#### File management request v1
+
+For selectors 13–18, pass an even R2:R3 in 0x100000–0x10FDF0 to
+**528 bytes** of low DRAM. Set version 1, clear flags except for delete,
+and supply NUL-terminated ASCII paths (up to 127 bytes, no spaces).
+The ROM uppercases a private copy. Use characters 33–122, with slash
+and colon reserved for paths and no backslashes. R0 returns 0 on success, 1 for invalid
+input, stale token, protection or I/O failure, and 2 for busy. R1:R2
+are scratch. R3–R13 are preserved. Ignore outputs on failure.
+
+| Byte offset | Little-endian field |
+|---|---|
+| 0, 2 | u16 version, u16 flags |
+| 4 | u32 directory token, initially zero |
+| 8, 10 | u16 record count, u16 end flag (1 at end) |
+| 12 | u32 media generation |
+| 16, 144 | Two 128-byte paths. Only rename and copy use the second |
+| 272 | Eight 32-byte result slots for stat or list |
+
+Each result has a 12-byte zero-padded name (a full name has no terminator),
+u16 flags at 12 (bit 0 directory, bit 1 read-only), first cluster at 14,
+u32 size at 16, u32 timestamp at 20 and eight reserved bytes. Use stat
+on a named entry and list on a directory, including roots such as
+`LINK2:/`. List includes the parent record where present. Pass the returned
+token to the next list on the same directory until the end flag is set.
+There is one active enumeration per application. Starting another listing,
+changing media or attempting a mutation can invalidate it. Restart at zero
+on failure. Delete requires explicit confirmation and rejects directories,
+read-only files and root `BOOT.EXE`. Copy never overwrites a name. The destination entry is published after
+the data transfer. As with monitor commands, interruption during metadata
+writes can require an offline filesystem check.
+
+For example, with a zeroed block and `DISK:/` at 0x100010, repeat this
+call until the word at 0x10000A is one. Consume the count at 0x100008
+before each subsequent call.
+
+```asm
+ldi r2,0
+ldi r3,16
+ldi r0,1
+st r0,[r2]
+ldi r0,14
+int 3
+test r0,r0
+jnz failed
+```
 
 ### INT 4 hardware
 

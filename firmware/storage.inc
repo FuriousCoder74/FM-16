@@ -10,6 +10,9 @@ extended_file:
 ld r1,[r6],handle
 test r1,r1
 jnz extended_busy
+ldi r1,13
+cmp r0,r1
+jc management
 ldi r1,11
 cmp r0,r1
 jc volume_service
@@ -18,8 +21,11 @@ cmp r3,r1
 jnz api_fail
 ldi r4,path_buf
 ldi r5,18
-ldi r8,128
+call copy_path
+jmp open_copied_path
 copy_path:
+ldi r8,128
+copy_path_byte:
 ldb r0,[r2]
 test r0,r0
 jz path_copied
@@ -40,10 +46,12 @@ inc r4
 inc r2
 jz api_fail
 dec r8
-jnz copy_path
+jnz copy_path_byte
 jmp api_fail
 path_copied:
 stb r0,[r4]
+ret
+open_copied_path:
 st r0,[r6],position
 st r0,[r6],position+2
 st r0,[r6],pending_read

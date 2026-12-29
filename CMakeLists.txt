@@ -55,7 +55,7 @@ add_custom_command(OUTPUT Orbit.f32 COMMAND Python3::Interpreter
  SCORE.DAT=${CMAKE_CURRENT_SOURCE_DIR}/demos/score.asm
  DEPENDS sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py demos/orbit.asm demos/disk.asm demos/sky.asm demos/dusk.asm demos/score.asm VERBATIM)
 add_custom_target(orbit ALL DEPENDS Orbit.f32)
-guest(furyos firmware/boot.asm firmware/startup.inc firmware/autoboot.inc firmware/drive.inc firmware/storage.inc firmware/volumes.inc firmware/ramcheck.inc firmware/loader.inc firmware/exit.inc firmware/files.inc firmware/services.inc firmware/irq.inc firmware/vectors.inc firmware/chime.inc firmware/buzz.inc firmware/assets.inc)
+guest(furyos firmware/boot.asm firmware/management.inc firmware/startup.inc firmware/autoboot.inc firmware/drive.inc firmware/storage.inc firmware/volumes.inc firmware/ramcheck.inc firmware/loader.inc firmware/exit.inc firmware/files.inc firmware/services.inc firmware/irq.inc firmware/vectors.inc firmware/chime.inc firmware/buzz.inc firmware/assets.inc)
 add_dependencies(checks furyos orbit)
 add_subdirectory(demos/clovertracker)
 add_subdirectory(demos/cloversampler)
@@ -329,3 +329,8 @@ add_dependencies(drive_checks furyos diagnostic)
 add_test(NAME furydrive_controller COMMAND drive_checks)
 add_test(NAME furydrive_files COMMAND Python3::Interpreter
  ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydrive.py $<TARGET_FILE:fm16>)
+add_executable(management_checks tests/management.cpp)
+target_link_libraries(management_checks PRIVATE machine)
+add_dependencies(management_checks furyos fm16)
+add_test(NAME file_management COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/management.py $<TARGET_FILE:fm16> $<TARGET_FILE:management_checks>)

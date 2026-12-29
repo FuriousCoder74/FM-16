@@ -16,6 +16,8 @@ Adventure in [Sunstone](demos/sunstone/README.md), a top-down quest through an o
 
 Open **Hardware → FuryLink 1** and install **FuryDrive F32**. In a second free slot install **FuryDrive HD-256**. Insert a 32 MiB `.f32` and a 256 MiB `.f256` through the respective slot menus. On Mac, **New FuryDrive Image…** creates a formatted working disk. Type `VOLUMES` at READY. The internal drive remains the default. To boot a hard drive containing a root `BOOT.EXE`, enable its slot under **Hardware → Startup Order** and restart. See [startup and recovery](docs/FuryOS.md#startup-and-recovery) for drive priority, one-time overrides and an HD example.
 
+The emulator saves slot choices and startup order. Choose **Remember HD at Startup** in that slot's menu to restore a specific HD on relaunch. Choose read-only unless the guest should modify a working copy. **Forget Startup HD** clears that choice without deleting the image. Hold Shift during restart to reach READY once.
+
 See [FuryOS commands](docs/FuryOS.md#working-with-several-disks) for copying and running files and [image tools](docs/FurySDK.md#furydrive-images) for creating a hard drive on any platform.
 
 ## First boot on Windows
