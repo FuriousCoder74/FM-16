@@ -1,5 +1,6 @@
 .section ROM
 jmp boot
+.include "startup.inc"
 .org 0xf00100
 .include "vectors.inc"
 .org 0xf00500
@@ -149,16 +150,7 @@ call glyph
 call newline
 call newline
 pop r2
-ld r0,[r12],MEDIA-MODEL
-ldi r1,0
-cmp r0,r1
-jz absent
-ldi r0,481
-st r0,[r12],KEY_INDEX-MODEL
-ld r0,[r12],KEY_DOWN-MODEL
-or r0,r2
-jnz ready
-jmp diskload
+jmp startup
 absent:
 ldi r10,nodisk&65535
 call print
@@ -443,23 +435,36 @@ blank: .word 0
 glyph:
 ldi r1,32
 sub r0,r1
-ldi r1,6
+push r3
+ldi r1,3
 shl r0,r1
 ldi r2,font&65535
 add r2,r0
+ldi r3,240
 mov r6,r8
 mov r7,r9
 ldi r4,8
 ldi r5,8
+st r5,[r12],D0_LEN-MODEL
+ldi r1,(font+512)&65535
 stroke:
-call copy
-add r2,r5
+lpmb r0,[r2]
+inc r2
+add r0,r1
+st r0,[r12],D0_SRC-MODEL
+st r6,[r12],D0_DST-MODEL
+st r7,[r12],D0_DST_H-MODEL
+st r5,[r12],ACK0-MODEL
+ldi r0,5
+st r0,[r12],D0_CTRL-MODEL
+wait 8
 ldi r0,640
 add r6,r0
 jnc stroke_end
 inc r7
 stroke_end: dec r4
 jnz stroke
+pop r3
 add r8,r5
 jc carry
 ret
@@ -501,7 +506,7 @@ check_error: .string " KIB     FAILED"
 check_ok: .string " KIB     OK         "
 version_text:
 .byte 10
-.string "FURYOS  2.0"
+.string "FURYOS  2.1"
 .byte 10,10,0
 devices: .string "FURYLINK     INSTALLED DEVICES  "
 .byte 0
@@ -532,11 +537,14 @@ helptext: .string "HELP FILES   MEM   DIR   DISKINFO   VOLUMES   DEVICES\nDISKLO
 invalid: .string "DISK ERROR OR UNSUPPORTED BOOT IMAGE."
 .byte 10,0
 .byte 0
-.org 0xf018b0
+.org 0xf01960
 .include "drive.inc"
 .org 0xf02000
 .include "storage.inc"
+.include "autoboot.inc"
 .org 0xf02c80
+.include "management.inc"
+.org 0xf03800
 .include "assets.inc"
 .org 0xf05e00
 .include "irq.inc"

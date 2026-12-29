@@ -6,6 +6,36 @@ For the experimental Gemini-16 C and C++ cross-compilers, see [FuryCC](FuryCC.md
 
 For CPU instructions, hardware registers and runnable programs, see the [FM-16 system and Gemini-16 guide](system/FM-16.pdf) and its [FuryASM examples](system/examples/).
 
+## Larger executables
+
+FuryOS 2.1 adds [FM16 v2](FuryOS.md#image-layout-and-tools). Request it
+explicitly for a new build. For example, to build a v2 copy of Diagnostics
+and inspect its allocation, run the following from the repository root.
+
+```sh
+python3 sdk/furypack.py pack --exe-version 2 demos/diagnostic.asm build/diagnostic-v2.exe
+python3 sdk/disk.py --exe build/diagnostic-v2.exe build/diagnostic-v2.f32
+python3 sdk/furypack.py inspect --disk --budget build/diagnostic-v2.f32
+```
+
+The same `--exe-version 2` option works with assembly input to `disk.py`,
+`furyld.py` and `furycc.py`. An already packed executable carries its own
+version. For a FuryBuild project, keep `"version": 1` and add
+`"exe_version": 2`. Python callers can pass `version=2` to `boot.pack` or
+`boot.pack_segments`. Omitting the option preserves v1 packaging.
+
+The flat disk builder starts BOOT.EXE at cluster 3. Resources start at
+`max(35, 3 + ceil(boot_bytes / 2048))`. A 65,536-byte file still leaves
+the first resource at sector 200. A 66,048-byte file moves it to sector
+204. Check the reported LBA before using fixed-sector reads. Studio
+refuses to expand a boot file into an existing resource. Rebuild a fresh
+image with named resources if more space is needed.
+
+To cross banks beyond signed PC-relative reach, load the low and high
+halves of a target into an even register pair and use `CALLR` or `JMPR`.
+The linker continues to reject out-of-range relative branches. The C and
+C++ compilers keep their existing near pointers and static data limits.
+
 ## FuryDrive images
 
 ```sh
@@ -56,6 +86,8 @@ build/fm16 build/furyos.bin 72000000 --disk build/benchmark/disk.f32
 build/fm16 build/furyos.bin 144000000 --disk build/Tidepool.f32 --frame build/tide.ppm --audio build/Tidepool.wav
 ```
 
+**Working with files.** [INT 3 selectors 13–18](FuryOS.md#file-management-request-v1) use a 528-byte request in low DRAM to read metadata, page through a directory, create folders, rename entries, copy files across volumes and confirm deletion. Close any open file first. The [guest test](../tests/management.py) builds example requests for both filesystems.
+
 **Returning to the monitor.** End a Core 0 application with `int 1`. Enter `RUN` at the prompt to reload it. See [FuryOS](FuryOS.md) for file calls, IRQ registration, device helpers and memory reservations.
 
 **Diagnostics** checks arithmetic, core IDs, shared DRAM, CAS, XCHG, pipe replies, a disk read through VRAM, DMA readback, VBLANK, sample progression, timer events and empty ID 1 loopbacks. Absence is normal. The disk leaves the IRQ vector with FuryOS. The separate [interrupt ROM test](../tests/interrupt.asm) verifies IRQ delivery and return. Ejection during the guest read must reach the disk failure path.
@@ -99,6 +131,8 @@ python3 sdk/furypack.py inspect -d --map build/bench.map build/bench.exe
 Use `.global` for exported labels and `.extern` for imports. Private labels are local to the object. Contributions begin at even offsets in argument order. An address in an LDI or .word can use NAME, NAME&65535 or NAME>>16. Relative jumps and calls use aligned PRAM labels. Object assembly supports constant .equ expressions and excludes .org. The [object contract](Decisions.md#020--furyasm-relocatable-objects-v1) describes the supported relocations.
 
 For a flat program, use `python3 sdk/furypack.py pack demos/diagnostic.asm build/check.exe --map build/check.map`. For a single raw section use `furyasm.py source.asm output.bin`. Includes resolve relative to the containing file. Put `.incbin "asset.raw"` on a line of its own. This includes exact bytes with no header, alignment or conversion.
+
+For repeated eight-byte artwork rows, put `.packrows N` before a label followed by exactly `4*N` literal unsigned `.word` values. The label points to N one-byte offsets followed by up to 32 distinct rows. For row i, read the byte at `label+i`, then copy eight bytes at `label+N+offset`. The [ROM font](../firmware/assets.inc) uses this format while leaving the source pixels available to disk builders.
 
 ```sh
 python3 sdk/furydis.py build/furyos.bin 0xf00000 --source > build/recovered.asm

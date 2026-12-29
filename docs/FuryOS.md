@@ -1,4 +1,89 @@
-# FuryOS 2.0 monitor and programming reference
+# FuryOS 2.1 monitor and programming reference
+
+## Startup and recovery
+
+FuryOS starts from the internal F32 by default. To add a hard drive, install
+a FuryDrive HD-256 in a FuryLink slot and mount a FuryFS2 image containing
+`BOOT.EXE` in its root. Only enable images you trust to run on restart.
+
+On Mac and Windows, open **Hardware → Startup Order**. Select an unchecked
+drive to append it, or a checked drive to remove it. **Try First** moves a
+drive to the top and enables it. For example, enabling FuryLink 2 with the
+default settings gives a game in the internal drive priority over the HD.
+Choose **Internal Only** to restore the default. **Always Start at READY**
+disables every candidate. These choices survive machine restarts and app relaunches.
+
+On Raspberry Pi, use **Settings → Startup Order**. Enter toggles a device
+and Right moves it to the top. Selecting a game from the library gives
+the internal drive priority for that launch.
+
+Hold Shift during restart for a one-time monitor session. On Mac you can
+also select **FM-16 → Restart to READY Once**. On Windows and Pi the
+one-time action is in **Startup Order**. Changing the order or inserting
+a disk while at the prompt never starts a program.
+
+FuryOS skips empty slots, other card types, external F32 drives and valid
+volumes without a boot file. If a filesystem check, read or executable
+load fails during ordered startup, the monitor identifies the affected
+device and stops the search. Check that image before trying again.
+A successful HD boot sets the working directory to the HD root. `BOOT:/`
+and bare `RUN` stay tied to the launch volume and its media generation.
+`DISKLOAD` still reads the internal drive. Programs that access internal
+disk registers directly, including Diagnostics, still need an internal
+disk for those operations.
+
+### Saved setup
+
+Insert or create a FuryFS2 HD-256 image under **Hardware → FuryLink**.
+The emulator automatically saves that attachment alongside your card models,
+startup order and supported display and control settings. If you inserted an
+image in an earlier build without saving it, insert it once in this build.
+Enabling the slot in **Startup Order** is a separate step for booting from it.
+
+- Restart keeps the current HD and access mode. On relaunch the same image
+  reconnects read-only by default. To allow future writes, mount a writable
+  working copy and confirm write access under **Remember HD at Startup**.
+- Eject from the emulator's slot menu to disconnect the HD on this and
+  future launches. **Forget Startup HD** keeps it mounted for this session
+  and clears the saved attachment. Neither action deletes the file.
+- A guest `EJECT` leaves the slot empty across restarts until you insert
+  another image or relaunch the emulator. The guest cannot change saved
+  settings. A new host insertion replaces the slot's saved attachment.
+- Removable F32 disks, live input, running programs, aliases and open
+  handles are session state.
+
+If an HD is missing, inaccessible or fails the file identity, geometry or
+FuryFS2 serial check, the slot stays empty. Reinsert the
+intended image. Hold Option (Mac) or Alt (Windows) when opening the app,
+or pass `--defaults`, to skip saved settings and make temporary changes.
+Use **Hardware → Reset Saved Setup** for a clean next launch.
+
+The version 1 `fm16_setup` record lives in
+`~/Library/Application Support/FM-16/setup.txt` on Mac or
+`%LOCALAPPDATA%/FM-16/setup.txt` on Windows. The previous valid settings
+are copied to a sibling with suffix `.setup.bak` on change. Reset clears
+that backup. See [Pi setup](../pi/README.md#furyos-startup-order) for
+SD and USB behavior. The CLI never reads these files.
+
+### Make a bootable HD
+
+Run from the repository root using fresh output filenames. This example
+uses the existing Hello program and mounts the resulting HD read-only.
+
+```sh
+python3 sdk/furydisk.py create-hd build/Blank.f256 --label SYSTEM
+python3 sdk/furypack.py pack --exe-version 2 docs/system/examples/hello.asm build/Hello.exe
+python3 sdk/furydisk.py add build/Blank.f256 BOOT.EXE build/Hello.exe build/Hello-HD.f256
+python3 sdk/furydisk.py check build/Hello-HD.f256
+build/fm16 build/furyos.bin 54000000 --link2 build/Hello-HD.f256 --boot internal,link2 --require pram
+```
+
+For headless sessions, `--boot` accepts `ready` or a comma-separated list
+of distinct physical IDs from `internal` and `link1` through `link4`.
+Without the option, the ROM uses legacy internal startup. A recording
+with startup options notes the order, slots, media access, image checksums
+and HD serials in comments. Supply the same order and media
+when replaying it. The recording does not mount or authorize any image.
 
 ## Working with several disks
 
@@ -146,7 +231,7 @@ conditions before reenabling them. See [the native service test](../tests/servic
 R0 selects an operation. Except for metadata, R0 returns 0 for success,
 1 for invalid request or I/O error, 2 for busy. Preserve R3–R13. File names
 and synchronous buffers must fit in 0x100000–0x10FFFF. Use one open file at
-a time. Legacy open replaces the previous handle. Calls 9–12 return busy while a file is open. Never issue competing
+a time. Legacy open replaces the previous handle. Calls 9–18 return busy while a file is open. Never issue competing
 raw disk commands or change the cached FAT during a file session.
 
 | R0 | Action | Arguments | Successful result |
@@ -164,6 +249,12 @@ raw disk commands or change the cached FAT during a file session.
 | 10 | Create path | R2:R3 path, R4:R5 positive byte length | Length in R1:R2 |
 | 11 | Volume info | R2 physical index (0 internal, 1–4 external), R4:R5 even address of 32 bytes in low DRAM | Sector count in R1:R2 |
 | 12 | Flush | R2 physical index | External backing synchronized. Internal persistence remains frontend-managed |
+| 13 | Stat path | Request block, path to an entry | One record and media generation |
+| 14 | List directory | Request block, directory path and token | Up to eight records, count, end flag, next token and generation |
+| 15 | Make directory | Request block, new path | Directory created |
+| 16 | Rename | Request block, existing path and unused basename | Entry renamed within its parent |
+| 17 | Copy file | Request block, source and unused destination paths | New file published after data transfer |
+| 18 | Delete file | Request block, file path and flags = 1 | File removed |
 
 The volume descriptor contains type (u16), flags (u16), sectors (u32),
 generation (u32), filesystem version (u16), sectors per cluster (u16),
@@ -177,6 +268,53 @@ read to completion before another operation. The single outstanding request
 uses DMA 1. Internal transfers signal disk event bit 9. External transfers use FuryLink event 11 and DMA 1 completion. Poll for the final status. Its destination must stay in one
 64 KiB bank. To stream a larger resource, submit successive sectors or use
 the raw disk controller for a known contiguous extent.
+
+#### File management request v1
+
+For selectors 13–18, pass an even R2:R3 in 0x100000–0x10FDF0 to
+**528 bytes** of low DRAM. Set version 1, clear flags except for delete,
+and supply NUL-terminated ASCII paths (up to 127 bytes, no spaces).
+The ROM uppercases a private copy. Use characters 33–122, with slash
+and colon reserved for paths and no backslashes. R0 returns 0 on success, 1 for invalid
+input, stale token, protection or I/O failure, and 2 for busy. R1:R2
+are scratch. R3–R13 are preserved. Ignore outputs on failure.
+
+| Byte offset | Little-endian field |
+|---|---|
+| 0, 2 | u16 version, u16 flags |
+| 4 | u32 directory token, initially zero |
+| 8, 10 | u16 record count, u16 end flag (1 at end) |
+| 12 | u32 media generation |
+| 16, 144 | Two 128-byte paths. Only rename and copy use the second |
+| 272 | Eight 32-byte result slots for stat or list |
+
+Each result has a 12-byte zero-padded name (a full name has no terminator),
+u16 flags at 12 (bit 0 directory, bit 1 read-only), first cluster at 14,
+u32 size at 16, u32 timestamp at 20 and eight reserved bytes. Use stat
+on a named entry and list on a directory, including roots such as
+`LINK2:/`. List includes the parent record where present. Pass the returned
+token to the next list on the same directory until the end flag is set.
+There is one active enumeration per application. Starting another listing,
+changing media or attempting a mutation can invalidate it. Restart at zero
+on failure. Delete requires explicit confirmation and rejects directories,
+read-only files and root `BOOT.EXE`. Copy never overwrites a name. The destination entry is published after
+the data transfer. As with monitor commands, interruption during metadata
+writes can require an offline filesystem check.
+
+For example, with a zeroed block and `DISK:/` at 0x100010, repeat this
+call until the word at 0x10000A is one. Consume the count at 0x100008
+before each subsequent call.
+
+```asm
+ldi r2,0
+ldi r3,16
+ldi r0,1
+st r0,[r2]
+ldi r0,14
+int 3
+test r0,r0
+jnz failed
+```
 
 ### INT 4 hardware
 
@@ -197,8 +335,24 @@ pipe instructions remain available.
 
 ## Image layout and tools
 
-The ROM accepts 2–127 whole sectors, including a 512-byte header sector
-with a 32-byte header and 1–20 ordered 24-byte descriptors. Payload bytes
+FuryOS 2.1 accepts both FM16 executable versions. The [SDK](FurySDK.md#larger-executables)
+defaults to v1 for compatibility with older ROMs.
+
+| Format | Total sectors | Maximum file size |
+|---|---:|---:|
+| v1 | 2–127 | 65,024 bytes |
+| v2 | 2–3,073 | 1,573,376 bytes |
+
+Both use a 512-byte header sector with a 32-byte header and 1–20 ordered
+24-byte descriptors. All fields are little-endian. Set the word at offset 4
+to the version. The file size at offset 24 and each descriptor's destination
+offset, source offset, stored length and memory length at offsets 4, 8, 12
+and 16 are 32-bit fields. V2 uses both halves for stored data. The ROM
+checks the directory length, chain and every descriptor before unlocking
+PRAM. Zero-fill descriptors have flag 1, zero stored length and no payload.
+Use zero for their source. Other flags and reserved fields must be zero.
+
+Payload bytes
 start at or after 512. Stored ranges and destination ranges increase without
 overlap. Use `sdk/boot.py`'s `pack_segments` for precise placement. Tuples
 contain the region name, byte offset and either bytes or an integer zero-fill
@@ -207,6 +361,11 @@ stored PRAM. The initial stack must be even in DRAM or at its upper limit.
 Only the first 64 KiB of DRAM is available for preload. Higher banks serve
 as scratch for headers, partial sectors, the FAT, directories and the stack.
 The regular assembler packaging path retains the original padded layout.
+V2 can preload all 256 KiB of PRAM, 1,024 KiB of VRAM, 128 KiB of ARAM
+and 64 KiB of LUT in addition to the first 64 KiB of DRAM. Large reads
+follow the FAT in order, with a scratch sector for partial transfers.
+An I/O failure returns to the monitor with PRAM locked. A subsequent
+launch must reload the program because some bytes may have changed.
 
 FuryFS2 uses a 256 MiB raw image with 524,288 sectors of 512 bytes.
 Sector zero holds the header, serial and label. Sectors 1–128 contain

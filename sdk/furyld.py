@@ -2,14 +2,14 @@
 import argparse
 from pathlib import Path
 
-from boot import pack
+from boot import pack, version_option
 from furyasm import regions
 from objects import load
 from validation import require
 from outputs import check_outputs, write_output
 
 
-def link(paths, entry=None):
+def link(paths, entry=None, *, version=1):
     image, exports, symbols, modules = {}, {}, {}, []
     for index, path in enumerate(paths):
         obj, sections = load(path)
@@ -54,11 +54,12 @@ def link(paths, entry=None):
             require(target <= 65535, f'{path}: {name} needs explicit low/high address halves')
             image[bank][pos:pos+2] = target.to_bytes(2, 'little')
     symbol_map = ''.join(f'{addr:06x} {name}\n' for name, addr in sorted(symbols.items()))
-    return pack(image), symbol_map.encode()
+    return pack(image, version=version), symbol_map.encode()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    version_option(parser)
     parser.add_argument('modules', nargs='+', type=Path)
     parser.add_argument('-o', '--output', type=Path, required=True)
     parser.add_argument('--entry', help='verify an exported symbol at PRAM zero')
@@ -67,7 +68,7 @@ def main():
         inputs = {path.resolve() for path in args.modules}
         symbol_path = args.output.with_suffix('.map')
         check_outputs([args.output, symbol_path], inputs)
-        exe, symbols = link(args.modules, args.entry)
+        exe, symbols = link(args.modules, args.entry, version=args.exe_version)
         write_output(args.output, exe, inputs)
         write_output(symbol_path, symbols, inputs)
     except (ValueError, OSError) as error:

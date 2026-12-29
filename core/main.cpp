@@ -1,4 +1,5 @@
 #include "machine.hpp"
+#include "setup.hpp"
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -60,7 +61,7 @@ static void renderAudio(Machine &m, Tick ticks, const std::string &name) {
 int main(int argc, char **argv) {
     const bool help = argc == 2 && std::string(argv[1]) == "--help";
     if (argc < 3 || argc % 2 == 0) {
-        std::cerr << "fm16 rom.bin ticks [--disk image.f32] [--link1 image.f32] [--link2-rw working.f256] [--replay events.txt] [--record new.txt] [--require pram] [--trace "
+        std::cerr << "fm16 rom.bin ticks [--disk image.f32] [--link1 image.f32] [--link2-rw working.f256] [--boot internal,link2|ready] [--replay events.txt] [--record new.txt] [--require pram] [--trace "
                      "trace.txt] [--frame screen.ppm] [--save-copy new.f32] [--audio output.wav] [--output-filter 8000|off|6000|7000|9000]\n";
         return help ? 0 : 2;
     }
@@ -72,7 +73,7 @@ int main(int argc, char **argv) {
             std::string key = argv[i];
             bool drive = key.starts_with("--link") && key.size()>=7 && key[6]>='1' && key[6]<='4'
                 && (key.size()==7 || key.substr(7)=="-rw");
-            if (!drive && key != "--disk" && key != "--save-copy" && key != "--trace" &&
+            if (!drive && key != "--boot" && key != "--disk" && key != "--save-copy" && key != "--trace" &&
                 key != "--frame" && key != "--require" && key != "--record" && key != "--replay" && key != "--audio" && key != "--output-filter")
                 throw std::runtime_error("unknown option " + key);
             if (!options.emplace(key, argv[i+1]).second)
@@ -122,9 +123,14 @@ int main(int argc, char **argv) {
         m.load(file(argv[1]));
         if (options.contains("--disk") && !m.mount(file(options.at("--disk")), writable))
             throw std::runtime_error("invalid image");
+        if (options.contains("--boot"))
+            BootOrder::parse(options.at("--boot")).apply(m);
         if (options.contains("--record")) {
             recording.exceptions(std::ios::badbit | std::ios::failbit);
             recording.open(options.at("--record"));
+            if (options.contains("--boot") || options.contains("--disk") || options.contains("--output-filter") ||
+                std::any_of(std::begin(m.attached),std::end(m.attached),[](bool v){ return v; }))
+                recording << Setup::recordingHeader(m, options.contains("--boot") ? options.at("--boot") : "default");
             m.record=&recording;
             m.recordPCM=true; // Headless has no live input.
         }

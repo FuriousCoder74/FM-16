@@ -4,6 +4,7 @@ The current prototype boots FuryOS and runs native software on both Gemini cores
 
 ## Next steps
 
+- Implement the approved [FuryOS 2.1 plan](docs/FuryOS_2.1_Plan.md) for larger executables, HD startup, persistent machine setup and application file services.
 - Compare deterministic guest replays on Apple Silicon, Linux and Windows. Document verified toolchains and host differences.
 - Test controller input and sampler recording on physical devices.
 - Verify app bundles on a second Mac before signing and notarization.

@@ -9,7 +9,7 @@
 .equ file_high,36
 .equ file_head,38
 .equ file_tail,40
-.equ sectors_left,42
+.equ load_sector,42
 .equ last_disk_dir,44
 .equ io_save,46
 .equ service,48
@@ -520,7 +520,7 @@ call fs_write
 call volume_sync
 ld r0,[r6],service
 test r0,r0
-jnz api_created
+jnz management_written
 ld r0,[r6],file_head
 test r0,r0
 jz ready
@@ -556,6 +556,7 @@ jnc fs_bad
 ret
 fs_rename:
 call fs_args
+rename_entry:
 ldi r0,0
 st r0,[r6],file_head
 call fs_writable
@@ -587,6 +588,7 @@ call compare
 jnz fs_syntax
 pop r10
 ldi r11,16
+delete_entry:
 call fs_edit
 push r4
 call fs_chain
@@ -615,6 +617,9 @@ ldi r3,18
 call fs_write
 call fs_flush_fat
 call volume_sync
+ld r0,[r6],service
+test r0,r0
+jnz api_ok
 jmp ready
 
 fs_zero_record:
@@ -655,6 +660,7 @@ ret
 
 fs_md:
 call fs_open
+make_directory:
 call fs_writable
 ldi r0,1
 st r0,[r6],file_kind
@@ -854,17 +860,29 @@ fs_run:
 call fs_open
 run_mounted:
 call fs_require
+run_entry:
 call fs_chain
-ld r0,[r6],file_high
-test r0,r0
-jnz fs_bad
 ld r0,[r6],file_size
 ldi r1,511
 test r0,r1
 jnz fs_bad
+ld r2,[r6],file_high
+test r2,r2
+jnz large_file
 ldi r1,1024
 cmp r0,r1
 jnc fs_bad
+jmp length_ok
+large_file:
+; 24 banks of payload plus the header sector.
+ldi r1,24
+cmp r2,r1
+jnc length_ok
+jnz fs_bad
+ldi r1,512
+cmp r1,r0
+jnc fs_bad
+length_ok:
 ld r4,[r6],slot
 ldi r5,18
 ldi r2,name_copy
@@ -888,11 +906,16 @@ push r8
 push r9
 ld r10,[r6],file_size
 ld r0,[r6],file_head
+; Reuse the copy workspace as a forward FAT cursor during launch.
+st r0,[r6],file_tail
+ldi r1,0
+st r1,[r6],load_sector
 call fs_cluster
 ldi r1,1
 ldi r2,0
 ldi r3,17
 call fs_read
+ld r7,[r6],file_high
 ldi r4,0
 ldi r5,17
 jmp check_header
@@ -907,8 +930,11 @@ push r10
 push r11
 ldi r6,session
 ldi r7,19
-ld r8,[r6],file_head
+ld r8,[r6],file_tail
 mov r9,r0
+ld r1,[r6],load_sector
+sub r9,r1
+jnc fs_bad
 ld r10,[r12],SECTORS-MODEL
 ld r2,[r12],TARGET-MODEL
 ld r3,[r12],TARGET_H-MODEL
@@ -918,6 +944,10 @@ cmp r9,r1
 jnc read_cluster
 sub r9,r1
 next_cluster:
+ld r0,[r6],load_sector
+ld r1,[r6],spc
+add r0,r1
+st r0,[r6],load_sector
 mov r4,r8
 call fat_next
 mov r8,r4
@@ -946,6 +976,7 @@ chain_same_bank:
 ldi r9,0
 jmp next_cluster
 chain_done:
+st r8,[r6],file_tail
 pop r11
 pop r10
 pop r9

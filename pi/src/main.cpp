@@ -2,6 +2,7 @@
 // starts this same file again as the emulator ("fm16").
 // machine.hpp first: its register names (KEY_DOWN) must parse before Linux key macros exist.
 #include "machine.hpp"
+#include "setup.hpp"
 #include "empty_disk.hpp"
 #include "audio.hpp"
 #include "bluetooth.hpp"
@@ -210,7 +211,12 @@ private:
     std::string afterSaveLabel;
 
     // Input state
-    bool ctrl = false, alt = false;
+    bool ctrl = false, alt = false, leftShift = false, rightShift = false;
+    BootOrder bootOrder;
+    Setup setup;
+    bool defaultsOnly = false;
+    bool savePreferences();
+    void restoreSlots(Machine &m);
     std::map<int, Word> held;  // physical key -> guest key delivered on press
     std::map<int, bool> eaten; // shortcut keys whose release must stay with the host
     std::uint16_t pads[2]{}, keypad = 0, published[2]{0xffff, 0xffff};
@@ -223,7 +229,7 @@ private:
     bool pointerChanged = false, keypadJoystick = false, showSpeed = false, logKeys = false;
 
     // Menus
-    enum class Screen { None, Main, Library, Ports, Bluetooth, Settings, Confirm, SaveFailed } screen = Screen::None;
+    enum class Screen { None, Main, Library, Ports, Bluetooth, Settings, Startup, Confirm, SaveFailed } screen = Screen::None;
     Menu menu;
     std::vector<std::string> libraryPaths;
     std::function<void()> confirmed;
@@ -239,7 +245,8 @@ private:
     double meterStart = 0;
     int meterFrames = 0, speed = 100;
 
-    void restart();
+    void restart(bool monitor = false, bool libraryDisk = false);
+    void reboot(bool monitor = false);
     bool flush(bool wait);
     void whenSaved(const std::string &label, std::function<void()> action);
     void showSaveFailed();
@@ -274,7 +281,64 @@ private:
     }
 };
 
-void App::restart() {
+bool App::savePreferences() {
+    if (defaultsOnly) { say("using defaults - changes temporary"); return false; }
+    try {
+        setup.capture(*machine);
+        setup.boot=bootOrder;
+        setup.keypad=keypadJoystick;
+        setup.speed=showSpeed;
+        setup.volume=std::clamp(int(settings.number("volume",100)),0,200);
+        setup.save(settingsFile);
+        return true;
+    } catch (const std::exception &e) {
+        log("setup save: %s",e.what());
+        say("setup not saved - check fm16.txt");
+        return false;
+    }
+}
+
+void App::restoreSlots(Machine &m) {
+    setup.install(m);
+    for (int k=0;k<ports;++k) {
+        auto &slot=setup.slots[k];
+        if (!slot.image || slot.card!=9) continue;
+        bool writes=settings.flag("furydrive_writes",false);
+        bool restored=false;
+        if (settings.number("usb_hd_port",0)==k+1) {
+            if (slot.image->path==UsbDrive::image && (!slot.image->writable || writes)) {
+                auto result=usb.insert(m,k,slot.image->writable);
+                log("startup usb: %s",result.c_str());
+                restored=setup.matches(m,k);
+                if (!restored && usb.port==k) {
+                    m.ejectDrive(k);
+                    usb.release();
+                }
+            }
+        } else {
+            auto name="LINK"+std::to_string(k+1)+".F256";
+            if (slot.image->path==std::filesystem::path(homeDir)/name)
+                restored=setup.restore(m,k,writes);
+        }
+        if (!restored) {
+            log("startup link%d unavailable or identity changed",k+1);
+            say("link"+std::to_string(k+1)+" empty - check hd and reinsert");
+        }
+    }
+}
+
+void App::reboot(bool monitor) {
+    if (!flush(true)) {
+        say(driveError.empty() ? "save failed, reboot cancelled" : driveError);
+        return;
+    }
+    restart(monitor);
+    paused = false;
+    open(Screen::None);
+    say("rebooted");
+}
+
+void App::restart(bool monitor, bool libraryDisk) {
     auto fresh = std::make_unique<Machine>();
     fresh->load(rom);
     if (machine && !machine->disk.image.empty())
@@ -291,6 +355,9 @@ void App::restart() {
             fresh->cards[port].raster = card.raster;
         }
     }
+    if (!machine && !defaultsOnly) restoreSlots(*fresh);
+    bool ready = monitor || leftShift || rightShift;
+    if (ready || (!libraryDisk && bootOrder.text() != "internal")) bootOrder.apply(*fresh, ready);
     machine = std::move(fresh);
     pointerX = pointerY = 0;
     published[0] = published[1] = 0xffff;
@@ -411,7 +478,8 @@ void App::launch(const std::string &path) {
     }
     if (path.empty()) ejectNow();
     else if (!mountDisk(target, writable)) return;
-    restart();
+    // Picking a library disk overrides the order for this launch only.
+    restart(path.empty(), true);
     paused = false;
 }
 
@@ -421,7 +489,7 @@ void App::quitToLibrary() {
     whenSaved("quit", [this] {
         auto left = mountedName;
         ejectNow();
-        restart();
+        restart(true);
         paused = false;
         if (!left.empty()) log("quit %s to library", left.c_str());
         open(Screen::Library);
@@ -505,7 +573,7 @@ bool App::shortcut(int code) {
     switch (code) {
     case KEY_O: open(Screen::Library); return true;
     case KEY_Q: quitToLibrary(); return true;
-    case KEY_R: flush(false); restart(); paused = false; say("rebooted"); return true;
+    case KEY_R: reboot(); return true;
     case KEY_E: whenSaved("unmount", [this] { ejectNow(); say("disk unmounted"); }); return true;
     case KEY_N: blankDisk(); return true;
     case KEY_P: paused = !paused; say(paused ? "paused" : "running"); return true;
@@ -515,6 +583,8 @@ bool App::shortcut(int code) {
 
 void App::onKey(int code, bool down) {
     if (logKeys) log("key %d %s", code, down ? "down" : "up");
+    if (code == KEY_LEFTSHIFT) leftShift = down;
+    if (code == KEY_RIGHTSHIFT) rightShift = down;
     if (code == KEY_LEFTCTRL || code == KEY_RIGHTCTRL) ctrl = down;
     if (code == KEY_LEFTALT || code == KEY_RIGHTALT) alt = down;
     // A shortcut's release belongs to the host even if a menu opened meanwhile.
@@ -646,10 +716,12 @@ void App::open(Screen s) {
                 if (d.dirty) label+=" *";
             }
             if (card.offline) label += card.id == Machine::Printer ? "  (no paper)" : "  (offline)";
+            auto &saved=setup.slots[p].image;
+            if (saved) label+=saved->writable ? " startup rw" : " startup ro";
             menu.items.push_back(label);
         }
-        menu.footer = "left right device   r line or insert/eject   esc back";
-        menu.message = "changes take effect now";
+        menu.footer = "left right device   r insert/eject   enter startup hd";
+        menu.message = "hd saved on insert - enter toggle - w allow writes";
         break;
     case Screen::Bluetooth: {
         auto st = bluetooth.status();
@@ -682,11 +754,24 @@ void App::open(Screen s) {
         snprintf(volume, sizeof volume, "volume: %d", int(settings.number("volume", 100)));
         menu.items = {volume, std::string("show speed: ") + (showSpeed ? "on" : "off"),
                       std::string("keypad joystick 2: ") + (keypadJoystick ? "on" : "off"),
-                      "audio: " + audio.description, "video: " + display->description};
+                      "startup order", "reset saved setup", "audio: " + audio.description, "video: " + display->description};
         menu.footer = "left right change   esc back";
         menu.message = "edit fm16/fm16.txt for more";
         break;
     }
+    case Screen::Startup:
+        menu.title = "startup order";
+        for (int id = 0; id <= ports; ++id) {
+            int rank = bootOrder.priority(Byte(id));
+            std::string device = id ? "furylink " + std::to_string(id) + " hd-256" : "internal f32";
+            menu.items.push_back((rank ? std::to_string(rank) + ". " : "-  ") + device);
+        }
+        menu.items.push_back("internal only");
+        menu.items.push_back("always start at ready");
+        menu.items.push_back("restart to ready once");
+        menu.message = bootOrder.text() == "ready" ? "monitor only" : "try numbered drives in order";
+        menu.footer = "enter toggle   right try first   esc back";
+        break;
     case Screen::Confirm:
     case Screen::SaveFailed:
         break;
@@ -718,6 +803,21 @@ void App::menuKey(int code) {
     case KEY_LEFT: choose(menu.selected, -1); break;
     case KEY_RIGHT: choose(menu.selected, 1); break;
     case KEY_ENTER: case KEY_KPENTER: case KEY_SPACE: choose(menu.selected, 0); break;
+    case KEY_W:
+        if (screen == Screen::Ports && machine->drives[menu.selected].type==2 &&
+            machine->drives[menu.selected].writable && settings.flag("furydrive_writes",false)) {
+            confirm("allow startup hd writes?",[this,k=menu.selected] {
+                auto &binding=setup.slots[k].image;
+                auto previous=binding;
+                try {
+                    setup.remember(*machine,k,true);
+                    if (!savePreferences()) binding=previous;
+                } catch (const std::exception &) { say("cannot verify startup hd"); }
+                open(Screen::Ports);
+                menu.selected=k;
+            });
+        }
+        break;
     case KEY_R:
         if (screen == Screen::Library && menu.selected < int(libraryPaths.size())) {
             auto path = libraryPaths[menu.selected];
@@ -736,6 +836,7 @@ void App::menuKey(int code) {
             auto &d=machine->drives[k];
             if (machine->cards[k].id==Machine::FuryDrive) {
                 bool writable=settings.flag("furydrive_writes",false);
+                auto before=d.type;
                 if (d.type) {
                     if (!machine->ejectDrive(k)) say("busy or flush failed");
                     else if (usb.port==k && !usb.release()) say("usb unmount failed");
@@ -746,6 +847,14 @@ void App::menuKey(int code) {
                     auto name="LINK"+std::to_string(k+1)+(d.model==2 ? ".F256" : ".F32");
                     auto path=std::filesystem::path(homeDir)/name;
                     if (!machine->mountDrive(k,path,writable)) say("check FM16/"+name);
+                }
+                if (!defaultsOnly && before!=d.type) {
+                    try {
+                        setup.saveAttachment(settingsFile,*machine,k);
+                    } catch (const std::exception &e) {
+                        log("hd attachment: %s",e.what());
+                        say("startup hd unchanged - check image and fm16.txt");
+                    }
                 }
             } else machine->lineState(k,!machine->cards[k].offline);
             int keep = menu.selected;
@@ -758,6 +867,7 @@ void App::menuKey(int code) {
             afterSave = nullptr;
             open(Screen::None);
         }
+        else if (screen == Screen::Startup) open(Screen::Settings);
         else if (screen == Screen::Confirm) open(confirmReturn == Screen::None ? Screen::None : confirmReturn);
         else open(Screen::Main);
         break;
@@ -772,7 +882,7 @@ void App::choose(int index, int direction) {
         case 0: open(Screen::None); break;
         case 1: quitToLibrary(); break;
         case 2: open(Screen::Library); break;
-        case 3: flush(false); restart(); paused = false; open(Screen::None); say("rebooted"); break;
+        case 3: reboot(); break;
         case 4:
             open(Screen::None);
             whenSaved("unmount", [this] { ejectNow(); say("disk unmounted"); });
@@ -799,11 +909,24 @@ void App::choose(int index, int direction) {
         });
         break;
     case Screen::Ports: {
+        auto &binding=setup.slots[index].image;
+        if (!direction && (binding || machine->drives[index].type==2)) {
+            auto previous=binding;
+            try {
+                if (binding) binding.reset();
+                else setup.remember(*machine,index,false);
+                if (!savePreferences()) binding=previous;
+            } catch (const std::exception &) { say("cannot verify startup hd"); }
+            open(Screen::Ports);
+            menu.selected=index;
+            return;
+        }
         if (machine->drives[index].type) { say("eject first with r"); return; }
         Word id = deviceAt(*machine, index);
         int count = int(std::size(deviceNames));
         id = Word(((id + (direction ? direction : 1)) % count + count) % count);
         configure(*machine, index, id);
+        savePreferences();
         open(Screen::Ports);
         menu.selected = index;
         break;
@@ -842,13 +965,40 @@ void App::choose(int index, int direction) {
         } else if (index == 2) {
             keypadJoystick = !keypadJoystick;
             keypad = 0;
+        } else if (index == 3) {
+            open(Screen::Startup);
+            return;
+        } else if (index == 4) {
+            confirm("reset saved setup for next boot?", [this] {
+                try {
+                    Setup::reset(settingsFile);
+                    setup=Setup{};
+                    say("saved setup reset");
+                } catch (const std::exception &) { say("reset failed - check fm16.txt"); }
+                open(Screen::Settings);
+            });
+            return;
         } else {
             return;
         }
+        savePreferences();
         open(Screen::Settings);
         menu.selected = index;
         break;
     }
+    case Screen::Startup:
+        if (index <= ports) {
+            if (direction > 0) bootOrder.first(Byte(index));
+            else if (!direction) bootOrder.toggle(Byte(index));
+        } else if (!direction) {
+            if (index == 5) bootOrder = BootOrder{};
+            if (index == 6) bootOrder = BootOrder::parse("ready");
+            if (index == 7) { reboot(true); return; }
+        }
+        savePreferences();
+        open(Screen::Startup);
+        menu.selected = index;
+        break;
     case Screen::Confirm: {
         if (direction) {
             menu.move(direction);
@@ -958,6 +1108,23 @@ int App::run(bool haveBoot) {
     mouseSpeed = settings.number("mouse_speed", 0.5);
     showSpeed = settings.flag("show_speed", false);
     keypadJoystick = settings.flag("keypad_joystick", false);
+    defaultsOnly = !haveBoot || settings.flag("start_with_defaults",false);
+    if (!defaultsOnly) {
+        setup.keypad=keypadJoystick;
+        setup.speed=showSpeed;
+        setup.volume=std::clamp(int(settings.number("volume",100)),0,200);
+        try {
+            setup=Setup::load(settingsFile,setup);
+            bootOrder=setup.boot;
+            keypadJoystick=setup.keypad;
+            showSpeed=setup.speed;
+            settings.values["volume"]=std::to_string(setup.volume);
+        } catch (const std::exception &e) {
+            defaultsOnly=true;
+            log("setup: %s",e.what());
+            say("invalid setup - using defaults");
+        }
+    }
     logKeys = settings.flag("log_keys", false);
     storage.failNext = int(settings.number("test_fail_saves", 0));
 
@@ -1025,7 +1192,7 @@ int App::run(bool haveBoot) {
     inputs.padMouse = settings.flag("pad_mouse", true);
     inputs.start();
     if (settings.flag("bluetooth", true)) bluetooth.start(std::string(homeDir) + "/bluetooth.txt");
-    restart();
+    restart(settings.text("autoboot","none")=="library");
 
     if (!haveBoot) say("no fm16 folder on the sd card");
     // Like the desktop apps, start at the FuryOS READY prompt with no disk.

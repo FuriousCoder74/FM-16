@@ -275,6 +275,7 @@ struct Machine {
         bool writable{}, dirty{}, writing{}, retry{};
         Addr capacity() const { return type==2 ? 524288 : type ? 65536 : 0; }
         bool block(Addr, bool, Byte *);
+        bool backingHash(Tick &digest) const;
         bool flush();
     } drives[4];
     bool mountDrive(int, const std::filesystem::path &, bool);

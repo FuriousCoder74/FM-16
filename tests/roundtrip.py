@@ -55,6 +55,16 @@ class RoundTrip(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(disassemble(b'x', strict=True))
 
+    def test_pack_rows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'rows.asm'
+            path.write_text('.packrows 3\nrows:\n.word 1,2,3,4,5,6,7,8,1,2,3,4\n')
+            self.assertEqual(assemble(path)[0]['PRAM'], bytes([0,8,0])+pack('<8H',*range(1,9)))
+            for count in (1,4,0):
+                path.write_text(f'.packrows {count}\nrows:\n.word 1,2,3,4,5,6,7,8\n')
+                with self.assertRaises(ValueError):
+                    assemble(path)
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'src.asm'

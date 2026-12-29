@@ -23,6 +23,21 @@ bool Machine::LinkDrive::block(Addr index, bool store, Byte *bytes) {
     return true;
 }
 
+// Snapshots and input recordings identify the bytes of the open image.
+// Drive I/O always seeks explicitly, so this never advances the guest LBA.
+bool Machine::LinkDrive::backingHash(Tick &digest) const {
+    auto f = file.get();
+    if (!f || !type || std::fseek(f,0,SEEK_END) || std::ftell(f)!=long(capacity()*512) ||
+        std::fseek(f,0,SEEK_SET)) return false;
+    digest = 14695981039346656037ull;
+    std::array<Byte,65536> block;
+    for (Addr n=0; n<capacity(); n+=128) {
+        if (std::fread(block.data(),1,block.size(),f)!=block.size()) return false;
+        for (Byte b : block) digest = (digest ^ b) * 1099511628211ull;
+    }
+    return true;
+}
+
 bool Machine::LinkDrive::flush() {
     if (retry) {
         if (!block(lba+completed,true,sector.data())) return false;

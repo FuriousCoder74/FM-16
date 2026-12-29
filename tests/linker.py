@@ -69,6 +69,21 @@ class Linking(unittest.TestCase):
         self.assertIn('fault 0 regs 600d ', result)
         self.assertEqual(self.module('z', MAIN).read_bytes(), self.a.read_bytes())
 
+    def test_far_call(self):
+        main = MAIN.replace('call compute', 'ldi r2,compute&65535\nldi r3,compute>>16\ncallr [r2]')
+        # An intervening module puts COMPUTE beyond PC16 reach.
+        pad = self.module('pad', '.string "' + 'x'*65536 + '"\n')
+        with self.assertRaisesRegex(ValueError, 'branch out of range'):
+            link([self.a, pad, self.b], version=2)
+        far = self.module('far', main)
+        exe = self.folder / 'large.exe'
+        subprocess.run([sys.executable, SDK/'furyld.py', far, pad, self.b, '--exe-version', '2',
+                        '--entry', 'start', '-o', exe], check=True)
+        disk = self.folder / 'large.f32'
+        subprocess.run([sys.executable, SDK/'disk.py', '--exe', exe, disk], check=True)
+        result = subprocess.check_output([EMULATOR, 'furyos.bin', '60000000', '--disk', disk], text=True)
+        self.assertIn('fault 0 regs 600d ', result)
+
     def test_diagnostic_equivalence(self):
         source = SDK.parent / 'demos/diagnostic.asm'
         obj = self.module('diag', source.read_text())

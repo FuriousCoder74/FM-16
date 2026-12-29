@@ -328,6 +328,8 @@ ld r0,[r6],operation
 test r0,r0
 jz api_lookup
 api_allocate:
+ldi r0,0
+st r0,[r6],cursor_page
 call fs_writable
 ld r0,[r6],requested
 st r0,[r6],file_size
@@ -372,6 +374,10 @@ api_ok:
 ldi r0,0
 jmp api_finish
 api_fail:
+; A failing copy may be in the source drive context, with nested calls
+; still on the application stack. Unwind via the primary service frame.
+ldi r6,session
+ldi r7,19
 ldi r0,0
 st r0,[r6],async_start
 ld r1,[r6],handle

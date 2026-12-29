@@ -187,6 +187,13 @@ int main(void) {
 }
 ''')
     check('furycc.py',boundary,'-O0')
+    v2 = tmp/'v2.f32'
+    subprocess.run([sys.executable,SDK/'furycc.py','--clang',clang,boundary,
+                    '-O0','--exe-version','2','-o',v2],check=True)
+    assert disk.inspect_disk(v2)['version']==2
+    output = subprocess.check_output([machine,'furyos.bin','60000000','--disk',v2,
+                                      '--require','pram'],text=True)
+    assert output.count('fault 0 ')==2 and output.split(' regs ')[1].split()[7]=='600d',output
     for bad in ('volatile unsigned char b[31745]; int fm_main(void){return b[0];}',
                 'volatile float f; int fm_main(void){return f+7.0f;}',
                 'extern int other(void); int fm_main(void){return other();}'):

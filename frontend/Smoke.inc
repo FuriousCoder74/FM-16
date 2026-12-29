@@ -103,7 +103,27 @@
     if (!path || mountedDisk.hidden || mountedDisk.enabled ||
         ![mountedDisk.title isEqualToString:@"Orbit.f32"] || ![diskMenu itemAtIndex:3].enabled)
         return 4;
+    // Change priority, override it once, then use the same mounted disk.
+    NSMenu *startup = [[NSApp.mainMenu itemWithTitle:@"Hardware"].submenu itemWithTitle:@"Startup Order"].submenu;
+    // Exercise real menu persistence without reading the user's preferences.
+    auto temporary = std::filesystem::temp_directory_path()/NSUUID.UUID.UUIDString.UTF8String;
+    setupPath = temporary/"setup.txt";
+    [startup performActionForItemAtIndex:3];
+    if (bootOrder.text() != "internal,link2") return 80;
+    [[startup itemWithTitle:@"Try First"].submenu performActionForItemAtIndex:2];
+    if (bootOrder.text() != "link2,internal") return 81;
+    auto savedSetup = Setup::load(setupPath,{});
+    if (savedSetup.boot.text() != bootOrder.text() || !savedSetup.slots[2].card) return 83;
+    Setup::reset(setupPath);
+    std::filesystem::remove(setupPath);
+    std::filesystem::remove(temporary);
+    setupPath.clear();
+    [self restartReady:nil];
+    screen->machine->run(45000000);
+    if (screen->machine->fetchedProgram || !screen->machine->cpu[0].blocked ||
+        bootOrder.text() != "link2,internal") return 82;
     [self restart:nil];
+    [self internalBoot:nil];
     auto &m = *screen->machine;
     m.run(46000000);
     if (m.cpu[0].pc >= 0x40000 || m.cpu[0].fault || !m.attached[2])
@@ -334,10 +354,38 @@
     [self ejectDrive:ejectItem];
     if (screen->machine->drives[2].type) return 63;
     [self remove:[hardware itemAtIndex:1]];
+    // Mount via the same path as Insert and New, using private settings
+    // and a sparse HD. Restart retains the live mount and cold launch
+    // restores the binding without granting future writes.
+    setupPath = temporary/"setup.txt";
     [self addCard:hdItem];
+    auto hdPath = temporary/"smoke.f256";
+    NSURL *hdURL = [NSURL fileURLWithPath:[NSString stringWithUTF8String:hdPath.c_str()]];
+    std::array<Byte,518> prefix{};
+    std::copy_n(emptyDiskPrefix,sizeof(emptyDiskPrefix),prefix.begin());
+    std::copy_n(hdHeader,sizeof(hdHeader),prefix.begin());
+    prefix[40]='A';
+    prefix[52]=1;
+    if (![[NSData dataWithBytes:prefix.data() length:prefix.size()] writeToURL:hdURL
+        options:NSDataWritingWithoutOverwriting error:nullptr]) return 84;
+    std::filesystem::resize_file(hdPath,268435456);
+    if (![self mountImage:hdURL port:2 writable:YES]) return 85;
     [self restart:nil];
     if (screen->machine->cards[2].id!=Machine::FuryDrive ||
-        screen->machine->drives[2].model!=2) return 64;
+        screen->machine->drives[2].type!=2 || !screen->machine->drives[2].writable) return 64;
+    {
+        Machine cold;
+        auto loaded = Setup::load(setupPath,{});
+        if (!loaded.restoreDesktop(cold).empty() || cold.drives[2].type!=2 ||
+            cold.drives[2].writable || cold.drives[2].path!=hdPath) return 86;
+    }
+    [self ejectDrive:ejectItem];
+    if (screen->machine->drives[2].type || Setup::load(setupPath,{}).slots[2].image) return 87;
+    Setup::reset(setupPath);
+    std::filesystem::remove(hdPath);
+    std::filesystem::remove(setupPath);
+    std::filesystem::remove(temporary);
+    setupPath.clear();
     [self remove:[hardware itemAtIndex:1]];
     auto cameraItem=[hardware itemWithTitle:@"Install Camera"];
     if(!cameraItem)return 32;

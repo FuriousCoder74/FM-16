@@ -5,6 +5,7 @@
     <key>CFBundleDevelopmentRegion</key><string>English</string>
     <key>CFBundleExecutable</key><string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
     <key>CFBundleIdentifier</key><string>${MACOSX_BUNDLE_GUI_IDENTIFIER}</string>
+    <key>CFBundleIconFile</key><string>FM-16.icns</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>CFBundleName</key><string>FM-16</string>
     <key>CFBundlePackageType</key><string>APPL</string>

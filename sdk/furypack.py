@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from boot import BANKS, inspect_exe, pack, read_exe
+from boot import BANKS, inspect_exe, pack, read_exe, version_option, preload_limit
 from outputs import check_outputs, write_output
 from disk import read_boot, read_disk, report as disk_report
 from furyasm import assemble, disassemble, regions, symbol_bytes
@@ -22,8 +22,8 @@ def inspect_image(path, disk=False, budget=False, symbols=None, listing=False):
         for segment in report['segments']:
             name=segment['region']
             used[name]=used.get(name,0)+segment['bytes']
-        report['preload'] = [dict(region=name,address=regions[name][0],capacity=regions[name][1],
-                                  loaded=used.get(name,0),available=regions[name][1]-used.get(name,0))
+        report['preload'] = [dict(region=name,address=regions[name][0],capacity=preload_limit(name),
+                                  loaded=used.get(name,0),available=preload_limit(name)-used.get(name,0))
                              for name in BANKS]
         if disk:
             report['disk'] = disk_report(files)
@@ -53,6 +53,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     create = commands.add_parser('pack', help='assemble sections into BOOT.EXE')
+    version_option(create)
     create.add_argument('source', type=Path)
     create.add_argument('output', type=Path)
     create.add_argument('--map', type=Path, help='also write the assembly symbol map')
@@ -70,7 +71,7 @@ def main():
             sections, symbols = assemble(args.source, inputs)
             if args.map:
                 check_outputs([args.output, args.map], inputs)
-            write_output(args.output, pack(sections), inputs)
+            write_output(args.output, pack(sections, version=args.exe_version), inputs)
             if args.map:
                 write_output(args.map, symbol_bytes(symbols), inputs)
             return

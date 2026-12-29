@@ -43,6 +43,7 @@ font=[]
 for i in range(32,96):
     for row in bytes.fromhex(glyphs.get(chr(i),'00'*7)+'00'):
         font.extend([0]+[(row>>j)&1 for j in reversed(range(5))]+[0,0])
+out.append('.packrows 512')
 words('font',[a+256*b for a,b in zip(font[::2],font[1::2])])
 # Pack the white artwork into 1 bit/pixel. Only regenerating assets.inc
 # needs ImageMagick. The six solid stripe segments use separate palette slots.

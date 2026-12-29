@@ -4,7 +4,7 @@ from pathlib import Path
 from struct import Struct, pack as encode
 from dataclasses import dataclass
 
-from boot import MAX_EXE, SECTOR, inspect_exe, pack, read_exe
+from boot import MAX_V2, SECTOR, inspect_exe, pack, read_exe, version_option
 from outputs import check_outputs, write_output
 from furyasm import assemble
 
@@ -30,6 +30,10 @@ def cluster_offset(number):
 
 def cluster_count(size):
     return (size + CLUSTER - 1) // CLUSTER
+
+
+def first_resource(boot_size):
+    return max(FIRST_RESOURCE, 3 + cluster_count(boot_size))
 
 
 def resource_name(name):
@@ -77,7 +81,7 @@ def boot_size(prefix):
     name, flags, reserved, first, size = RECORD.unpack_from(prefix, ROOT)
     if (name, flags, reserved, first) != (b'BOOT.EXE'.ljust(12, b'\0'), 0, 0, 3):
         raise ValueError('expected BOOT.EXE in root slot zero at cluster 3')
-    if not 2 * SECTOR <= size <= MAX_EXE or size % SECTOR:
+    if not 2 * SECTOR <= size <= MAX_V2 or size % SECTOR:
         raise ValueError('invalid BOOT.EXE directory length')
     for cluster, expected in boot_links(size):
         if LINK.unpack_from(prefix, SECTOR + cluster * LINK.size)[0] != expected:
@@ -193,7 +197,7 @@ def catalog(disk):
         files[name] = entry
         if not slot:
             continue
-        if not length or first < FIRST_RESOURCE or entry.clusters.stop > CLUSTER_LIMIT:
+        if not length or first < first_resource(size) or entry.clusters.stop > CLUSTER_LIMIT:
             raise ValueError(f'{name}: invalid extent')
         for c in entry.clusters:
             if LINK.unpack_from(expected, c * LINK.size)[0]:
@@ -209,7 +213,7 @@ def report(files):
                     clusters=len(e.clusters)) for e in files.values()]
     used = sum(len(e.clusters) for e in files.values() if e.slot)
     return dict(files=entries, file_bytes=sum(e.size for e in files.values()),
-                free_resource_bytes=(CLUSTER_LIMIT-FIRST_RESOURCE-used)*CLUSTER,
+                free_resource_bytes=(CLUSTER_LIMIT-first_resource(files['BOOT.EXE'].size)-used)*CLUSTER,
                 free_slots=CLUSTER//RECORD.size-len(files))
 
 
@@ -233,7 +237,7 @@ def build_image(exe, sources, inputs):
     RECORD.pack_into(disk, ROOT, b'BOOT.EXE', 0, 0, 3, len(exe))
     disk[BOOT:BOOT + len(exe)] = exe
     names = {'BOOT.EXE'}
-    cluster = FIRST_RESOURCE
+    cluster = first_resource(len(exe))
     for slot, (arg, binary) in enumerate(sources, 1):
         name, sep, source = arg.partition('=')
         if not sep or not source or slot >= CLUSTER // RECORD.size:
@@ -261,9 +265,11 @@ def build_image(exe, sources, inputs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    source_format = parser.add_mutually_exclusive_group()
+    version_option(source_format)
     parser.add_argument('--debug-map', type=Path, help='write assembly source and symbols as JSON')
     parser.add_argument('--rom', type=Path, help='bind debug map to this firmware image')
-    parser.add_argument('--exe', action='store_true', help='input is a packed FM16 executable')
+    source_format.add_argument('--exe', action='store_true', help='input is a packed FM16 executable')
     parser.add_argument('--raw', action='append', default=[], metavar='NAME=file',
                         help='append a binary resource after assembly resources (repeatable)')
     parser.add_argument('source', type=Path, help='assembly source or, with --exe, BOOT.EXE')
@@ -280,7 +286,8 @@ def main():
             debug = DebugMap(args.source)
         elif args.rom:
             parser.error('--rom requires --debug-map')
-        exe = read_exe(args.source) if args.exe else pack(assemble(args.source, inputs, debug=debug)[0])
+        exe = read_exe(args.source) if args.exe else pack(
+            assemble(args.source, inputs, debug=debug)[0], version=args.exe_version)
         disk = build(exe, args.resources, inputs, args.raw)
         if debug:
             if args.rom:

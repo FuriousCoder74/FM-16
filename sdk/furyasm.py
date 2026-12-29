@@ -88,8 +88,35 @@ def lines(path,parents=(),inputs=None,debug=None):
                 raise ValueError(f'{path}:{i}: {line}: {error}') from error
         elif line:yield f'{path}:{i}',line
 
-def assemble(path,inputs=None,module=None,debug=None):
-    src=list(lines(path,inputs=inputs,debug=debug))
+def pack_rows(source):
+    """Pack literal eight-byte rows as byte offsets followed by a shared row table."""
+    source=iter(source)
+    for where,line in source:
+        if not isinstance(line,str) or line.split(None,1)[0].lower()!='.packrows':
+            yield where,line
+            continue
+        try:
+            count=int(line.split(None,1)[1])
+            check(1<=count<=65536)
+            location,label=next(source)
+            check(isinstance(label,str) and label.endswith(':'))
+            yield location,label
+            raw=bytearray()
+            while len(raw)<8*count:
+                _,words=next(source)
+                check(isinstance(words,str) and words.lower().startswith('.word '))
+                for word in words.split(None,1)[1].split(','):
+                    raw.extend(int(word,0).to_bytes(2,'little'))
+            check(len(raw)==8*count)
+            rows=[bytes(raw[i:i+8]) for i in range(0,len(raw),8)]
+            offsets={r:8*i for i,r in enumerate(dict.fromkeys(rows))}
+            check(len(offsets)<=32,'at most 32 distinct rows')
+            yield where,bytes(offsets[r] for r in rows)+b''.join(offsets)
+        except (IndexError,StopIteration,ValueError,OverflowError) as error:
+            raise ValueError(f'{where}: invalid .packrows data: {error}') from error
+
+def assemble(path,inputs=None,module=None,debug=None,*,padding=None):
+    src=list(pack_rows(lines(path,inputs=inputs,debug=debug)))
     symbols=regs.copy()
     for resolve in (False,True):
         section='PRAM'
@@ -144,6 +171,8 @@ def assemble(path,inputs=None,module=None,debug=None):
                 if op in ('.BYTE','.WORD'):check(bool(args))
                 if op=='.ORG':
                     size=val(args[0])-pc
+                    if resolve and padding is not None and size > 0:
+                        padding.append((section,pc,size))
                     check(0<=size<=limit-len(buf), f'.org must advance within {section}');buf.extend(bytes(size))
                 elif op=='.EQU':
                     define(args[0],val(args[1]))

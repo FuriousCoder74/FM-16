@@ -33,6 +33,17 @@ class Project(unittest.TestCase):
             f.seek(208*512+4)
             self.assertEqual(f.read(1),b'\x03')
 
+    def test_exe_version(self):
+        (self.root/'main.asm').write_text('halt\n.org 0x10000\n')
+        project = dict(version=1, source='main.asm', exe_version=2)
+        self.manifest.write_text(json.dumps(project))
+        args = ('furybuild.py','build',self.manifest,'-o',self.output)
+        result = json.loads(cli(*args))
+        self.assertEqual(result['executable']['version'], 2)
+        project['exe_version'] = True
+        self.manifest.write_text(json.dumps(project))
+        cli(*args, fails=True)
+
     def test_modules(self):
         (self.root/'main.asm').write_text('.extern value\n.global start\nstart: call value\nhalt\n')
         (self.root/'value.asm').write_text('.global value\nvalue: ldi r0,1234\nret\n')

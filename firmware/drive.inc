@@ -272,6 +272,7 @@ ret
 .equ saved_time,-70
 prepare_copy:
 call fs_args
+copy_source:
 call fs_require
 ld r0,[r4],12
 st r0,[r6],saved_flags
@@ -302,11 +303,12 @@ ldi r0,0
 st r0,[r4],fat_page
 st r0,[r4],source_offset
 st r0,[r4],async_start
+ld r0,[r6],service
 st r0,[r4],service
 ldi r0,0x1000
 st r0,[r4],fat_address
 ld r10,[r6],arg2
-call fs_open
+call copy_mount
 call fs_writable
 ldb r0,[r10]
 test r0,r0
@@ -399,7 +401,7 @@ push r2
 ldi r0,0
 stb r0,[r2]
 call fs_require
-ld r0,[r4],12
+call directory_flags
 ldi r1,1
 test r0,r1
 jz fs_missing
