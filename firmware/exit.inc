@@ -183,7 +183,7 @@ st r0,[r12],D0_LEN_H-MODEL
 ldi r8,32
 ldi r9,32
 warm_prompt:
-ldi r10,prompt&65535
+call handoff_exit
 call print
 ldi r0,6
 st r0,[r12],D0_STATUS-MODEL

@@ -133,16 +133,18 @@ fs_io:
 ld r5,[r6],device
 test r5,r5
 jnz drive_io
+st r0,[r12],LBA-MODEL
+st r1,[r12],SECTORS-MODEL
+st r2,[r12],TARGET-MODEL
+st r3,[r12],TARGET_H-MODEL
+; Eject clears the staged count. Check generation after staging so
+; a swap on either side of this read cannot redirect the command.
 ld r5,[r12],MEDIA_GEN-MODEL
 push r0
 ld r0,[r6],volume
 cmp r0,r5
 pop r0
 jnz fs_bad
-st r0,[r12],LBA-MODEL
-st r1,[r12],SECTORS-MODEL
-st r2,[r12],TARGET-MODEL
-st r3,[r12],TARGET_H-MODEL
 st r4,[r12],DISK-MODEL
 fs_busy:
 ld r0,[r12],DISK_STATUS-MODEL
@@ -861,7 +863,7 @@ call fs_open
 run_mounted:
 call fs_require
 run_entry:
-call fs_chain
+call handoff_candidate
 ld r0,[r6],file_size
 ldi r1,511
 test r0,r1

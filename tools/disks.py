@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import venv
+import zipfile
 from dataclasses import dataclass, field
 from importlib.util import find_spec
 from pathlib import Path
@@ -22,8 +23,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 
+# HD installation kit. Keep the editable image outside build outputs.
+SYSTEM_KIT = "FuryDeskSystem.zip"
+
 # Built by `cmake --build --preset release` into build/<name>.f32.
-CMAKE = ("Orbit", "Diagnostics", "Tidepool", "Splashdown", "Prism", "PrismPaint",
+CMAKE = ("Orbit", "Diagnostics", "Tidepool", "Splashdown", "Prism", "PrismPaint", "FuryDesk", "DeskCalc",
          "CloverTracker", "CloverSampler", "FuryTerminal", "FuryEdit", "FuryScan",
          "FuryCamera", "FuryNet", "Apex", "Sunstone", "Prism3D")
 
@@ -132,6 +136,18 @@ def main():
             if not ok or subprocess.run([sys.executable, ROOT / "sdk/furydisk.py", "check", path],
                                         capture_output=True).returncode:
                 status = 1
+    if args.command == "check":
+        try:
+            with zipfile.ZipFile(BUILD / SYSTEM_KIT) as kit:
+                images = sorted((i.filename, i.file_size) for i in kit.infolist()
+                                if i.filename.endswith((".f32", ".f256")))
+                if (images != [("FuryDesk.f256", 256 << 20), ("FuryDesk.f32", 32 << 20)] or
+                        "INSTALL.md" not in kit.namelist() or kit.testzip()):
+                    raise ValueError("incomplete or corrupt system kit")
+            print(f"ok      {SYSTEM_KIT}")
+        except (OSError, ValueError, zipfile.BadZipFile) as error:
+            print(f"FAILED  {SYSTEM_KIT}: {error}")
+            status = 1
     for name in unlisted():
         print(f"note: build/{name}.f32 is not listed in tools/disks.py; add it to ship it")
     sys.exit(status)

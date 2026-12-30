@@ -464,3 +464,39 @@ tick's device and arbitration work has already run. Restoring resumes
 at the CPU step so the machine performs that work exactly once. Saves
 at whole-tick boundaries still use v3. The reader accepts v1 through v4.
 Breakpoints, watchpoints and trace history belong to the host session.
+
+## 045 — Bind confirmed file changes to their media
+
+The original INT 3 v1 write request resolves the named path at call time. An
+eject and insert after the caller's last generation check can redirect a
+confirmed change to a different disk. The updated 2.1 ROM advertises
+[guarded v2 mutations](FuryOS.md#guarded-file-management-request-v2) via
+selector 19. Selectors 15–18 retain v1 compatibility. V2 binds each mount
+to the caller's saved physical index and generation. A cross-volume copy
+checks its source and destination independently.
+
+The internal controller clears SECTORS and SECTORS_H on media removal or
+replacement. The ROM stages the count before its final generation read.
+A swap before the read fails the comparison. A swap after the read leaves
+the command with a zero count. FuryDrive already clears the count on
+ejection. There are no new registers. Tests inject swaps at the trap and
+controller stores and check replacement images byte for byte.
+
+FuryDesk 0.5 uses v1 for reads and requires v2 for writes. Older ROMs keep
+the desktop read-only. This change does not add application handoff.
+
+## 046 — Launch one application and reload the desktop
+
+The reviewed [INT 5 v1 service](FuryDesk_Plan.md#int-5-version-1) ships
+in the standard FuryOS 2.1 ROM. A named root BOOT.EXE can probe for
+support and request a single child. The loader checks the reviewed
+directory record and media generation before committing. A normal Core 0
+exit consumes the return record before reloading the original desktop.
+An unavailable home disk falls back to READY. Earlier ROMs still allow
+manual launch from READY. No desktop code stays resident during a launch.
+
+FuryDesk 0.7 keeps its [preferences](../demos/furydesk/README.md#desktop-preferences)
+on the guest system disk. The ROM compares the generation captured by
+BOOT:/, HOME:/ or SAVE:/ with the actual insertion at mount. This also
+protects the initial creation of DESK.CFG against a disk swap between
+alias resolution and mount. Host setup and startup order remain independent.

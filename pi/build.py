@@ -195,6 +195,9 @@ def stage(binary, disks):
     for sub in ["Disks", "Saves", "Logs", "Docs"]:
         (home / sub).mkdir(parents=True)
     shutil.copyfile(PI / "boot" / "fm16.txt", home / "fm16.txt")
+    # Offer an installer without populating any live LINKn.F256 slot.
+    shutil.copyfile(HOST / shipped.SYSTEM_KIT, home / shipped.SYSTEM_KIT)
+    shutil.copyfile(ROOT / "docs/FuryDesk_Install.md", home / "Docs/FuryDesk_Install.md")
     for disk in disks:
         shutil.copyfile(disk, home / "Disks" / disk.name)
     shutil.copyfile(PI / "boot" / "README.txt", card / "FM16-README.txt")

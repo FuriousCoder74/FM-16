@@ -55,7 +55,7 @@ add_custom_command(OUTPUT Orbit.f32 COMMAND Python3::Interpreter
  SCORE.DAT=${CMAKE_CURRENT_SOURCE_DIR}/demos/score.asm
  DEPENDS sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py demos/orbit.asm demos/disk.asm demos/sky.asm demos/dusk.asm demos/score.asm VERBATIM)
 add_custom_target(orbit ALL DEPENDS Orbit.f32)
-guest(furyos firmware/boot.asm firmware/management.inc firmware/startup.inc firmware/autoboot.inc firmware/drive.inc firmware/storage.inc firmware/volumes.inc firmware/ramcheck.inc firmware/loader.inc firmware/exit.inc firmware/files.inc firmware/services.inc firmware/irq.inc firmware/vectors.inc firmware/chime.inc firmware/buzz.inc firmware/assets.inc)
+guest(furyos firmware/boot.asm firmware/handoff.inc firmware/management.inc firmware/startup.inc firmware/autoboot.inc firmware/drive.inc firmware/storage.inc firmware/volumes.inc firmware/ramcheck.inc firmware/loader.inc firmware/exit.inc firmware/files.inc firmware/services.inc firmware/irq.inc firmware/vectors.inc firmware/chime.inc firmware/buzz.inc firmware/assets.inc)
 add_dependencies(checks furyos orbit)
 add_subdirectory(demos/clovertracker)
 add_subdirectory(demos/cloversampler)
@@ -177,6 +177,60 @@ add_custom_command(OUTPUT PrismPaint.f32 COMMAND Python3::Interpreter
  demos/prismpaint/main.asm ${paint_dir}/view.inc ${paint_dir}/mixer.inc ${paint_dir}/tools.inc ${paint_dir}/files.inc demos/prismpaint/panel.inc demos/prismpaint/peripherals.inc demos/furylink/probe.inc
  sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py VERBATIM)
 add_custom_target(prism_paint ALL DEPENDS PrismPaint.f32)
+
+set(desk_common
+ sdk/furydesk/__init__.py sdk/furydesk/art.py sdk/furydesk/font.txt
+ sdk/furydesk/canvas.inc sdk/furydesk/widgets.inc
+ demos/deskcalc/calculator.inc demos/deskcalc/keypad.py
+ sdk/disk.py sdk/boot.py sdk/furyasm.py sdk/outputs.py spec/contract.py)
+set(desk_standalone ${desk_common} sdk/furydesk/standalone.inc demos/deskcalc/build.py)
+set(desk_package ${desk_standalone} sdk/furydesk/README.md LICENSE THIRD_PARTY_NOTICES.md)
+add_custom_command(OUTPUT FuryDeskSDK.zip
+ COMMAND ${CMAKE_COMMAND} -E tar cf ${out}/FuryDeskSDK.zip --format=zip ${desk_package}
+ WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR} DEPENDS ${desk_package} VERBATIM)
+add_custom_target(furydesk_sdk ALL DEPENDS FuryDeskSDK.zip)
+add_custom_command(OUTPUT DeskCalc.f32 DeskCalc.exe
+ COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/demos/deskcalc/build.py ${out}
+ DEPENDS ${desk_standalone} VERBATIM)
+add_custom_target(deskcalc ALL DEPENDS DeskCalc.f32 DeskCalc.exe)
+
+set(furydesk_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/furydesk)
+add_custom_command(OUTPUT FuryDesk.f32 FuryDesk.exe
+ COMMAND Python3::Interpreter ${furydesk_dir}/build.py ${out}
+ DEPENDS ${furydesk_dir}/build.py ${furydesk_dir}/main.asm ${furydesk_dir}/drives.inc
+ ${furydesk_dir}/directory.inc ${furydesk_dir}/browser.inc ${furydesk_dir}/folder_draw.inc
+ ${furydesk_dir}/terminal.inc ${furydesk_dir}/editor.inc ${furydesk_dir}/shell.inc
+ ${furydesk_dir}/term_io.inc ${furydesk_dir}/damage.inc ${furydesk_dir}/occlusion.inc ${furydesk_dir}/term_draw.inc ${furydesk_dir}/GUIDE.TXT
+ ${furydesk_dir}/launch.inc ${furydesk_dir}/prefs.inc ${furydesk_dir}/file_paths.inc ${furydesk_dir}/file_service.inc ${furydesk_dir}/file_input.inc ${furydesk_dir}/file_draw.inc
+ ${furydesk_dir}/render.inc ${furydesk_dir}/windows.inc ${furydesk_dir}/frames.inc ${furydesk_dir}/calculator.inc ${furydesk_dir}/help.inc ${furydesk_dir}/coast.img
+ ${furydesk_dir}/coast.pal ${desk_common}
+ VERBATIM)
+add_custom_target(furydesk ALL DEPENDS FuryDesk.f32 FuryDesk.exe)
+add_custom_command(OUTPUT FuryDeskSystem.zip
+ COMMAND Python3::Interpreter ${furydesk_dir}/system.py ${out}
+ DEPENDS furydesk deskcalc FuryDesk.exe FuryDesk.f32 DeskCalc.exe
+ ${furydesk_dir}/system.py ${furydesk_dir}/RECOVERY.TXT sdk/furyfs2.py
+ docs/FuryDesk_Install.md docs/system/examples/hello.asm docs/system/examples/square.asm
+ LICENSE THIRD_PARTY_NOTICES.md VERBATIM)
+add_custom_target(furydesk_system ALL DEPENDS FuryDeskSystem.zip)
+add_executable(furydesk_checks tests/furydesk.cpp)
+target_link_libraries(furydesk_checks PRIVATE machine)
+add_dependencies(furydesk_checks fm16 furyos furydesk_system furydesk furydesk_sdk deskcalc prism_paint clover_native orbit)
+add_test(NAME furydesk_system COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_system.py $<TARGET_FILE:furydesk_checks> $<TARGET_FILE:fm16>)
+add_test(NAME furydesk_sdk COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_sdk.py $<TARGET_FILE:furydesk_checks>)
+add_test(NAME furydesk_launch COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_launch.py $<TARGET_FILE:furydesk_checks>)
+add_test(NAME furydesk_native COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk.py $<TARGET_FILE:furydesk_checks>)
+
+add_executable(furydesk_bench EXCLUDE_FROM_ALL tests/furydesk_bench.cpp)
+target_link_libraries(furydesk_bench PRIVATE machine)
+add_dependencies(furydesk_bench furyos furydesk)
+add_custom_target(furydesk_benchmark COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_bench.py $<TARGET_FILE:furydesk_bench>
+ DEPENDS furydesk_bench VERBATIM)
 
 add_executable(tidepool_checks tests/tidepool.cpp)
 target_link_libraries(tidepool_checks PRIVATE machine)

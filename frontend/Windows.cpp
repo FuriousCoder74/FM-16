@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 std::unique_ptr<Machine> machine;
 std::vector<Byte> rom;
 int pointerX, pointerY;
-enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank, RestartReady, InternalOnly, MonitorOnly, ResetSetup };
+enum Command { Open = 1, Restart, Eject, Pause, Writable, Blank, RestartReady, InternalOnly, MonitorOnly, ResetSetup, ToggleDiskWrites };
 constexpr int bootToggle = 20, bootFirst = 30;
 BootOrder bootOrder;
 HMENU bootMenu;
@@ -48,13 +48,13 @@ bool paused;
 
 // Device choices match FuryLink IDs. Zero is the host's empty slot.
 constexpr int ports = 4;
-constexpr Word loopback = 1, sampler = 2, hdDrive = Machine::FuryDrive + 1, toggleLine = hdDrive + 1, insertDrive = toggleLine + 1, writeDrive = insertDrive + 1, ejectDrive = writeDrive + 1, rememberHD = ejectDrive + 1, rememberRW = rememberHD + 1, forgetHD = rememberRW + 1;
+constexpr Word loopback = 1, sampler = 2, hdDrive = Machine::FuryDrive + 1, toggleLine = hdDrive + 1, insertDrive = toggleLine + 1, writeDrive = insertDrive + 1, ejectDrive = writeDrive + 1, rememberHD = ejectDrive + 1, rememberRW = rememberHD + 1, forgetHD = rememberRW + 1, toggleDriveWrites = forgetHD + 1;
 constexpr const wchar_t *devices[] = {
     L"Empty", L"Loopback", L"Mono Sampler (440 Hz tone)", L"Serial Modem",
     L"Printer", L"Scanner", L"Camera", L"Ethernet", L"FuryDrive F32", L"FuryDrive HD-256"
 };
 static_assert(std::size(devices) == toggleLine);
-constexpr int hardwareBase = 100, commandsPerPort = forgetHD + 1;
+constexpr int hardwareBase = 100, commandsPerPort = toggleDriveWrites + 1;
 constexpr int commandFor(int port, Word action) {
     return hardwareBase + port * commandsPerPort + action;
 }
@@ -101,6 +101,10 @@ void refreshPort(int port) {
         bool enable=card.id==Machine::FuryDrive && (item==ejectDrive ? drive.type && !card.active : !drive.type);
         EnableMenuItem(menu,commandFor(port,item),MF_BYCOMMAND | (enable ? MF_ENABLED : MF_GRAYED));
     }
+    auto access = commandFor(port, toggleDriveWrites);
+    ModifyMenuW(menu, access, MF_BYCOMMAND | MF_STRING |
+                (canChangeWriteAccess(*machine, port + 1) ? MF_ENABLED : MF_GRAYED),
+                access, drive.writable ? L"Make Image Read-Only" : L"Make Image Writable");
     for (auto action : {rememberHD,rememberRW}) {
         bool enable = !defaultsOnly && drive.type == 2 && !card.active && (action==rememberHD || drive.writable);
         EnableMenuItem(menu,commandFor(port,action),MF_BYCOMMAND | (enable ? MF_ENABLED : MF_GRAYED));
@@ -141,6 +145,7 @@ void addHardwareMenu(HMENU bar) {
         AppendMenuW(menu, MF_STRING, commandFor(port, toggleLine), L"Disconnect");
         AppendMenuW(menu, MF_STRING, commandFor(port, insertDrive), L"Insert Image (Read Only)...");
         AppendMenuW(menu, MF_STRING, commandFor(port, writeDrive), L"Insert Writable Image...");
+        AppendMenuW(menu, MF_STRING, commandFor(port, toggleDriveWrites), L"Make Image Writable");
         AppendMenuW(menu, MF_STRING, commandFor(port, ejectDrive), L"Eject Image");
         AppendMenuW(menu, MF_STRING, commandFor(port, rememberHD), L"Remember HD at Startup (Read Only)");
         AppendMenuW(menu, MF_STRING, commandFor(port, rememberRW), L"Remember HD with Write Access...");
@@ -188,6 +193,9 @@ void hardwareCommand(int index) {
             else setup.remember(*machine,port,action==rememberRW);
             if (!savePreferences()) image=old;
         } catch (const std::exception &e) { setupError(e); }
+    } else if (action==toggleDriveWrites) {
+        if (!setWriteAccess(*machine, port + 1, !d.writable))
+            MessageBoxW(nullptr, L"Access unchanged. Check the image and write permissions.", L"FuryDrive", MB_ICONERROR);
     } else if (action==ejectDrive) {
         if (!machine->ejectDrive(port)) MessageBoxW(nullptr,L"Drive empty, busy or flush failed.",L"FuryDrive",MB_ICONERROR);
         else saveAttachment(port);
@@ -331,13 +339,8 @@ bool publish(const fs::path &path, const std::vector<Byte> &bytes, bool replace)
     return false;
 }
 
-bool flush(HWND window) {
+bool flushInternal(HWND window) {
     auto &disk = machine->disk;
-    for (auto &d:machine->drives)
-        if (!d.flush()) {
-            if (window) MessageBoxW(window,L"FuryDrive flush failed. Retry before closing.",L"FM-16",MB_ICONERROR);
-            return false;
-        }
     if (!disk.dirty) return true;
     if (!publish(mounted, disk.image, true)) {
         if (window)
@@ -347,6 +350,40 @@ bool flush(HWND window) {
     }
     disk.dirty = false;
     return true;
+}
+
+bool flush(HWND window) {
+    for (auto &d:machine->drives)
+        if (!d.flush()) {
+            if (window) MessageBoxW(window,L"FuryDrive flush failed. Retry before closing.",L"FM-16",MB_ICONERROR);
+            return false;
+        }
+    return flushInternal(window);
+}
+
+bool canSaveDisk(const fs::path &path) {
+    HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE,
+                                FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(handle);
+    return true;
+}
+
+void updateDiskTitle(HWND window) {
+    auto title = L"FM-16  |  " + mounted.filename().wstring() +
+                 (machine->disk.writable ? L" (writable)" : L" (read-only)");
+    SetWindowTextW(window, title.c_str());
+}
+
+void toggleDiskAccess(HWND window) {
+    if (mounted.empty() || !canChangeWriteAccess(*machine, 0)) return;
+    bool writable = !machine->disk.writable;
+    if (!writable && !flushInternal(window)) return;
+    if ((writable && !canSaveDisk(mounted)) || !setWriteAccess(*machine, 0, writable, mounted)) {
+        MessageBoxW(window, L"Access unchanged. Check the image and write permissions.", L"FM-16", MB_ICONERROR);
+        return;
+    }
+    updateDiskTitle(window);
 }
 
 bool mountDisk(HWND window, const fs::path &path, Command mode) {
@@ -362,19 +399,12 @@ bool mountDisk(HWND window, const fs::path &path, Command mode) {
         std::copy_n(emptyDiskPrefix, sizeof emptyDiskPrefix, image.begin());
         if (!publish(path, image, false)) return false;
     } else {
-        if (mode == Writable) {
-            HANDLE handle = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE | DELETE,
-                                        FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-            if (handle == INVALID_HANDLE_VALUE) return false;
-            CloseHandle(handle);
-        }
+        if (mode == Writable && !canSaveDisk(path)) return false;
         image = readImage(path, diskBytes);
     }
     if (!machine->mount(std::move(image), mode != Open)) return false;
     mounted = path;
-    auto title = L"FM-16  |  " + path.filename().wstring() +
-                 (mode == Open ? L" (read-only)" : L" (writable)");
-    SetWindowTextW(window, title.c_str());
+    updateDiskTitle(window);
     return true;
 }
 
@@ -408,6 +438,9 @@ Word translate(WPARAM key) {
 LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
     switch (msg) {
     case WM_INITMENU:
+        ModifyMenuW(GetSubMenu(GetMenu(window), 0), ToggleDiskWrites, MF_BYCOMMAND | MF_STRING |
+                    (!mounted.empty() && canChangeWriteAccess(*machine, 0) ? MF_ENABLED : MF_GRAYED),
+                    ToggleDiskWrites, machine->disk.writable ? L"Make Disk Read-Only" : L"Make Disk Writable");
         refreshStartup();
         for (int k=0;k<ports;k++) refreshPort(k);
         return 0;
@@ -454,6 +487,9 @@ LRESULT CALLBACK procedure(HWND window, UINT msg, WPARAM w, LPARAM l) {
             }
             return 0;
         }
+        case ToggleDiskWrites:
+            toggleDiskAccess(window);
+            return 0;
         case Eject:
             if (!flush(window)) return 0;
             machine->eject();
@@ -585,9 +621,14 @@ bool diskSmoke(HWND window, const fs::path &directory) {
     auto blank = folder / L"blank disk.f32";
     auto game = folder / L"Orbit.f32";
     auto check = [&] {
+        SendMessageW(window, WM_COMMAND, Restart, 0);
         auto ticks = machine->ticks;
         if (!mountDisk(window, blank, Blank) || machine->ticks != ticks || !machine->disk.writable ||
             mountDisk(window, blank, Blank)) return false;
+        SendMessageW(window, WM_COMMAND, ToggleDiskWrites, 0);
+        if (machine->disk.writable) return false;
+        SendMessageW(window, WM_COMMAND, ToggleDiskWrites, 0);
+        if (!machine->disk.writable || machine->ticks != ticks) return false;
         std::vector<Byte> expected(diskBytes);
         std::copy_n(emptyDiskPrefix, sizeof emptyDiskPrefix, expected.begin());
         if (readImage(blank, diskBytes) != expected) return false;
@@ -669,6 +710,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR args, int show) {
     auto disk = CreatePopupMenu();
     AppendMenuW(disk, MF_STRING, Open, L"&Mount Disk...\tCtrl+O");
     AppendMenuW(disk, MF_STRING, Writable, L"Mount Disk (&Writable)...\tCtrl+Shift+O");
+    AppendMenuW(disk, MF_STRING, ToggleDiskWrites, L"Make Disk Writable");
     AppendMenuW(disk, MF_STRING, Eject, L"&Unmount Disk\tCtrl+E");
     AppendMenuW(disk, MF_STRING, Blank, L"Mount &Blank Disk...\tCtrl+N");
     AppendMenuW(menu, MF_POPUP, UINT_PTR(disk), L"&Disk");

@@ -65,6 +65,26 @@ are copied to a sibling with suffix `.setup.bak` on change. Reset clears
 that backup. See [Pi setup](../pi/README.md#furyos-startup-order) for
 SD and USB behavior. The CLI never reads these files.
 
+### Switch write protection
+
+The desktop emulator can change access without ejecting a mounted disk.
+
+| Drive | Allow writes | Protect again |
+|---|---|---|
+| Internal F32 | Disk → Make Disk Writable | Disk → Make Disk Read-Only |
+| FuryDrive F32 or HD-256 | Hardware → FuryLink 1–4 → Make Image Writable | Hardware → FuryLink 1–4 → Make Image Read-Only |
+
+Use a writable working copy. Locking saves pending changes to the image.
+If saving or reopening the image fails, the previous access mode stays in
+effect. Wait for disk activity to finish and stop any controls recording
+before switching. Avoid editing or replacing the file on the host while
+it is mounted.
+
+The setting survives Restart. **Remember HD at Startup** still determines
+access on the next app launch. The guest can observe the write bit in
+`MEDIA` or the slot's `FD_FLAGS` without a change of media generation.
+Run `VOLUMES` to see the current setting.
+
 ### Make a bootable HD
 
 Run from the repository root using fresh output filenames. This example
@@ -212,11 +232,12 @@ monitor uses low DRAM as a command buffer after exit.
 | Trap | Inputs and results |
 |---|---|
 | INT 0 | Print a NUL-terminated PRAM or ROM string at R10:R11, LF for newline. R12:R13 must address 0xF20000. Uses DMA 0, advances R8:R9 and R10:R11, treats R0–R7 as scratch |
-| INT 1 | Exit on Core 0. Stops only the calling worker on Core 1 |
+| INT 1 | Exit on Core 0 to READY or reload the calling desktop after an INT 5 launch. Stops only the calling worker on Core 1 |
 | INT 2 | R0 hardware vector, R2:R3 even PRAM handler address. Zero removes the handler. Returns R0=0 on success or 1 for an invalid request. Preserves R1–R13 |
 | INT 3 | File operations below, Core 0 |
 | INT 4 | Hardware helpers below, Core 0 |
-| INT 5–239 | Unsupported, returns R0=0xFFFF |
+| INT 5 | [Launch and return v1](FuryDesk_Plan.md#int-5-version-1), Core 0. Probe with R0=0xFDE5 and R1=0 from a named root BOOT.EXE. R0=0xD610–0xD614 identifies the system drive. Earlier ROMs return 0xFFFF |
+| INT 6–239 | Unsupported, returns R0=0xFFFF |
 
 INT 2 installs independently for each core. Enable the corresponding MASK bit
 and execute EI after registration. Hardware vector 14 is reserved for fatal
@@ -231,7 +252,7 @@ conditions before reenabling them. See [the native service test](../tests/servic
 R0 selects an operation. Except for metadata, R0 returns 0 for success,
 1 for invalid request or I/O error, 2 for busy. Preserve R3–R13. File names
 and synchronous buffers must fit in 0x100000–0x10FFFF. Use one open file at
-a time. Legacy open replaces the previous handle. Calls 9–18 return busy while a file is open. Never issue competing
+a time. Legacy open replaces the previous handle. Calls 9–19 return busy while a file is open. Never issue competing
 raw disk commands or change the cached FAT during a file session.
 
 | R0 | Action | Arguments | Successful result |
@@ -255,6 +276,7 @@ raw disk commands or change the cached FAT during a file session.
 | 16 | Rename | Request block, existing path and unused basename | Entry renamed within its parent |
 | 17 | Copy file | Request block, source and unused destination paths | New file published after data transfer |
 | 18 | Delete file | Request block, file path and flags = 1 | File removed |
+| 19 | Probe guarded mutations | None | R0 = 0 and R1 = 2 on updated 2.1 ROMs |
 
 The volume descriptor contains type (u16), flags (u16), sectors (u32),
 generation (u32), filesystem version (u16), sectors per cluster (u16),
@@ -315,6 +337,23 @@ int 3
 test r0,r0
 jnz failed
 ```
+
+#### Guarded file management request v2
+
+Before enabling user-confirmed writes, call INT 3 with R0 = 19. Check both R0 = 0 and R1 >= 2. The original FuryOS 2.1 ROM returns an error. Existing v1 requests still work, but their paths alone cannot identify which disk the user confirmed. Keep reading through v1 selectors 13 and 14.
+
+For selectors 15–18, use the same aligned 528-byte buffer, paths, flags and return codes as v1. Set the version to 2. Replace the v1 listing fields at offsets 4–15 with the following little-endian fields. Copy the identity from the original selection and retain it across confirmation.
+
+| Offset | Input |
+|---|---|
+| 4 | u16 physical device for path one, 0 for DISK and 1–4 for LINK1–LINK4 |
+| 6 | u32 generation of that device, zero-extend the internal controller's 16-bit counter |
+| 10 | u16 physical destination device for COPY |
+| 12 | u32 destination generation for COPY |
+
+For rename the second path remains a basename. Only COPY uses the second binding, even when both paths are on the same disk. The service compares each mounted device and its generation before modifying the filesystem. An identity mismatch returns 1. Discard the request and inspect the current media before trying again. Pair this ROM with the updated controller that invalidates staged sector counts on ejection.
+
+A binding detects disk replacement within the lifetime of the hardware counter. It does not lock files or make metadata updates transactional. Recheck selected entries after long prompts and avoid concurrent host edits. An interrupted operation can leave the original disk in need of an offline check.
 
 ### INT 4 hardware
 

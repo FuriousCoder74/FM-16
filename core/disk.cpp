@@ -11,6 +11,8 @@ bool Machine::mount(std::vector<Byte> bytes, bool writable) {
 }
 void Machine::eject() {
     ++reg(MEDIA_GEN);
+    // Invalidate a staged transfer, as FuryDrive does when media changes.
+    reg(SECTORS) = reg(SECTORS_H) = 0;
     if (disk.busy)
         stop(disk.channel, 3);
     disk.image.clear();

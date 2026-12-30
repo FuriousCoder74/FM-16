@@ -74,10 +74,11 @@
     NSString *root = NSFileManager.defaultManager.currentDirectoryPath;
     NSString *orbit = [root stringByAppendingPathComponent:@"Orbit.f32"];
     [diskMenu update];
-    if (diskMenu.numberOfItems != 4 || !mountedDisk.hidden ||
+    if (diskMenu.numberOfItems != 5 || !mountedDisk.hidden ||
         [diskMenu itemAtIndex:1].action != @selector(mount:) ||
         [diskMenu itemAtIndex:2].action != @selector(mountEmpty:) ||
-        [diskMenu itemAtIndex:3].action != @selector(unmount:) || [diskMenu itemAtIndex:3].enabled)
+        [diskMenu itemAtIndex:3].action != @selector(toggleWriteAccess:) || [diskMenu itemAtIndex:3].enabled ||
+        [diskMenu itemAtIndex:4].action != @selector(unmount:) || [diskMenu itemAtIndex:4].enabled)
         return 24;
     // Create without a save panel, write via FuryOS, and verify after remount.
     NSURL *blankURL = [NSURL fileURLWithPath:[NSTemporaryDirectory()
@@ -91,6 +92,19 @@
     }
     screen->machine->run(15000000);
     if (!screen->machine->disk.dirty || screen->machine->disk.busy) return 35;
+    {
+        auto &m = *screen->machine;
+        auto ticks = m.ticks;
+        [diskMenu update];
+        auto access = [diskMenu itemAtIndex:3];
+        if (!access.enabled || ![access.title isEqualToString:@"Make Disk Read-Only"]) return 88;
+        [diskMenu performActionForItemAtIndex:3];
+        [diskMenu update];
+        if (m.disk.writable || m.disk.dirty || !access.enabled ||
+            ![access.title isEqualToString:@"Make Disk Writable"]) return 89;
+        [diskMenu performActionForItemAtIndex:3];
+        if (!m.disk.writable || m.ticks != ticks) return 90;
+    }
     [self unmount:nil];
     if ([self createEmptyDisk:blankURL error:&diskError] || !diskError || path) return 36;
     [self insert:blankURL.path writable:NO];
@@ -101,7 +115,7 @@
     [self insert:orbit writable:NO];
     [diskMenu update];
     if (!path || mountedDisk.hidden || mountedDisk.enabled ||
-        ![mountedDisk.title isEqualToString:@"Orbit.f32"] || ![diskMenu itemAtIndex:3].enabled)
+        ![mountedDisk.title isEqualToString:@"Orbit.f32"] || ![diskMenu itemAtIndex:4].enabled)
         return 4;
     // Change priority, override it once, then use the same mounted disk.
     NSMenu *startup = [[NSApp.mainMenu itemWithTitle:@"Hardware"].submenu itemWithTitle:@"Startup Order"].submenu;
@@ -373,6 +387,21 @@
     [self restart:nil];
     if (screen->machine->cards[2].id!=Machine::FuryDrive ||
         screen->machine->drives[2].type!=2 || !screen->machine->drives[2].writable) return 64;
+    {
+        [hardware update];
+        auto index = [hardware indexOfItemWithTarget:self andAction:@selector(toggleWriteAccess:)];
+        if (index < 0 || ![hardware itemAtIndex:index].enabled) return 91;
+        auto gen = screen->machine->drives[2].generation;
+        [hardware performActionForItemAtIndex:index];
+        if (screen->machine->drives[2].writable || screen->machine->drives[2].generation != gen)
+            return 92;
+        [self restart:nil];
+        [hardware update];
+        if (screen->machine->drives[2].writable || ![[hardware itemAtIndex:index].title
+                hasPrefix:@"Make Image Writable"]) return 93;
+        [hardware performActionForItemAtIndex:index];
+        if (!screen->machine->drives[2].writable) return 94;
+    }
     {
         Machine cold;
         auto loaded = Setup::load(setupPath,{});

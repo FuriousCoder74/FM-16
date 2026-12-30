@@ -44,6 +44,8 @@ jobs:
             build/furydbg.exe
             build/furyos.bin
             build/*.f32
+            build/FuryDeskSystem.zip
+            build/FuryDeskSDK.zip
             build/Reef.f32.sha256
             build/LOWVIS.f32.sha256
             build/benchmark/disk.f32

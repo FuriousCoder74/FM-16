@@ -274,6 +274,7 @@ struct Machine {
         Addr generation{}, lba{}, words{}, phase{}, sequential=~Addr{};
         bool writable{}, dirty{}, writing{}, retry{};
         Addr capacity() const { return type==2 ? 524288 : type ? 65536 : 0; }
+        std::shared_ptr<std::FILE> openImage(const std::filesystem::path &, bool allowWrites) const;
         bool block(Addr, bool, Byte *);
         bool backingHash(Tick &digest) const;
         bool flush();

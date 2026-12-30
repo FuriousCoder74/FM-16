@@ -1,5 +1,6 @@
 #include "setup.hpp"
 #include <charconv>
+#include <cstring>
 #include <fstream>
 #include <sstream>
 #ifdef _WIN32
@@ -182,6 +183,69 @@ void publish(const fs::path &file, const std::string &bytes) {
     throw std::runtime_error("Cannot save FM-16 settings. Check access and free space.");
 }
 } // namespace
+
+bool canChangeWriteAccess(const Machine &m, int device) {
+    // Do not interrupt a multi-sector ROM transaction between controller
+    // commands. At READY the monitor sleeps waiting for keyboard input.
+    const auto &cpu = m.cpu[0];
+    if (m.record || (m.ticks && cpu.pc >= ROM && cpu.stage != Stopped && !cpu.blocked))
+        return false;
+    if (!device)
+        return m.disk.image.size() == 33554432 && !m.disk.busy;
+    if (device < 1 || device > 4)
+        return false;
+    const auto &card = m.cards[device - 1];
+    return card.id == Machine::FuryDrive && m.drives[device - 1].type && !card.active;
+}
+
+bool setWriteAccess(Machine &m, int device, bool writable, const fs::path &internalPath) {
+    if (!canChangeWriteAccess(m, device))
+        return false;
+    auto &access = device ? m.drives[device - 1].writable : m.disk.writable;
+    if (access == writable)
+        return true;
+    if (!device) {
+        if (m.disk.dirty)
+            return false;
+        if (writable) {
+            // Enabling writes must never let a stale in-memory image replace
+            // edits made on the host while it was mounted read-only.
+            std::error_code ec;
+            if (!fs::is_regular_file(internalPath, ec))
+                return false;
+            std::fstream file(internalPath, std::ios::binary | std::ios::in | std::ios::out);
+            std::array<char, 65536> bytes;
+            for (size_t i = 0; i < m.disk.image.size(); i += bytes.size()) {
+                if (!file.read(bytes.data(), bytes.size()) ||
+                    std::memcmp(bytes.data(), m.disk.image.data() + i, bytes.size()))
+                    return false;
+            }
+            if (file.peek() != EOF || file.bad())
+                return false;
+        }
+        access = writable;
+        m.event(512);
+        return true;
+    }
+
+    auto &d = m.drives[device - 1];
+    if (!d.flush())
+        return false;
+    if (d.file) {
+        // Keep the original handle until the new one has been verified.
+        // A new file at the same path is a different disk, even at equal size.
+        auto next = d.openImage(d.path, writable);
+        if (!next)
+            return false;
+        auto id = fileIdentity(d.file.get());
+        if (id.empty() || id != fileIdentity(next.get()))
+            return false;
+        d.file = std::move(next);
+    }
+    access = writable;
+    m.linkEvent(device - 1, 8);
+    return true;
+}
 
 Setup Setup::load(const fs::path &file, Setup defaults) {
     Document d(file);

@@ -9,6 +9,7 @@
     [menu addItem:NSMenuItem.separatorItem];
     [self item:menu title:@"Insert FuryDrive Image…" action:@selector(insertDrive:) key:@""].tag = i;
     [self item:menu title:@"New FuryDrive Image…" action:@selector(blankDrive:) key:@""].tag = i;
+    [self item:menu title:@"Make Image Writable" action:@selector(toggleWriteAccess:) key:@""].tag = i+1;
     [self item:menu title:@"Eject FuryDrive Image" action:@selector(ejectDrive:) key:@""].tag = i;
     [self item:menu title:@"Remember HD at Startup…" action:@selector(rememberDrive:) key:@""].tag = i;
     [self item:menu title:@"Forget Startup HD" action:@selector(forgetDrive:) key:@""].tag = i;

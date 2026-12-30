@@ -294,6 +294,9 @@ st r0,[r6],generation_hi
 ld r0,[r6]
 test r0,r0
 jz alias_ok
+; Pin BOOT:/ to the launched insertion through the subsequent mount.
+ldi r0,2
+st r0,[r6],alias_root
 alias_check:
 ld r0,[r6],device
 test r0,r0

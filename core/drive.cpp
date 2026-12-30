@@ -56,22 +56,30 @@ bool Machine::LinkDrive::flush() {
     return true;
 }
 
+std::shared_ptr<std::FILE> Machine::LinkDrive::openImage(const std::filesystem::path &imagePath,
+                                                        bool allowWrites) const {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(imagePath, ec)) return {};
+#ifdef _WIN32
+    auto f = _wfopen(imagePath.c_str(), allowWrites ? L"r+b" : L"rb");
+#else
+    auto f = std::fopen(imagePath.c_str(), allowWrites ? "r+b" : "rb");
+#endif
+    if (!f) return {};
+    std::shared_ptr<std::FILE> handle(f,std::fclose);
+    std::setbuf(f,nullptr);
+    if (std::fseek(f,0,SEEK_END) || std::ftell(f)!=(model==2 ? 268435456 : 33554432)) return {};
+    return handle;
+}
+
 bool Machine::mountDrive(int k, const std::filesystem::path &path, bool writable) {
     if (unsigned(k)>=4 || cards[k].id!=FuryDrive || drives[k].type) return false;
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(path,ec)) return false;
     for (const auto &other:drives)
         if (other.file && std::filesystem::equivalent(path,other.path,ec)) return false;
-#ifdef _WIN32
-    auto f = _wfopen(path.c_str(), writable ? L"r+b" : L"rb");
-#else
-    auto f = std::fopen(path.c_str(), writable ? "r+b" : "rb");
-#endif
-    if (!f) return false;
-    std::shared_ptr<std::FILE> handle(f,std::fclose);
-    std::setbuf(f,nullptr);
     auto &d=drives[k];
-    if (std::fseek(f,0,SEEK_END) || std::ftell(f)!=(d.model==2 ? 268435456 : 33554432)) return false;
+    auto handle = d.openImage(path, writable);
+    if (!handle) return false;
     d.path=path;
     d.file=std::move(handle);
     d.type=d.model;

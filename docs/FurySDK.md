@@ -6,6 +6,10 @@ For the experimental Gemini-16 C and C++ cross-compilers, see [FuryCC](FuryCC.md
 
 For CPU instructions, hardware registers and runnable programs, see the [FM-16 system and Gemini-16 guide](system/FM-16.pdf) and its [FuryASM examples](system/examples/).
 
+## Graphical applications
+
+The [FuryDesk SDK](../sdk/furydesk/README.md) packages native button controls, a Prism drawing library and a single-tasking input loop. The release build creates `build/FuryDeskSDK.zip` with the sources and a working example. Try `build/DeskCalc.f32` directly or launch `DeskCalc.exe` from FuryDesk. The built-in **Calc** uses the same client code.
+
 ## Larger executables
 
 FuryOS 2.1 adds [FM16 v2](FuryOS.md#image-layout-and-tools). Request it

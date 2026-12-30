@@ -276,7 +276,7 @@ static NSString *resource(NSString *name) {
 }
 @end
 
-@interface Host : NSObject <NSApplicationDelegate, NSWindowDelegate> {
+@interface Host : NSObject <NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation> {
     NSWindow *window;
     DisplayView *screen;
     NSString *path;
@@ -381,6 +381,7 @@ static NSString *resource(NSString *name) {
     [self title];
     [self item:disk title:@"Mount FuryDisk…" action:@selector(mount:) key:@"o"];
     [self item:disk title:@"Mount Empty Disk…" action:@selector(mountEmpty:) key:@""];
+    [self item:disk title:@"Make Disk Writable" action:@selector(toggleWriteAccess:) key:@""].tag = 0;
     [self item:disk title:@"Unmount Disk" action:@selector(unmount:) key:@"e"];
     NSMenu *hw = [self menu:@"Hardware"];
     for (int i = 0; i < 4; i++) {
@@ -461,6 +462,22 @@ static NSString *resource(NSString *name) {
         item.state = selected ? NSControlStateValueOn : NSControlStateValueOff;
         return YES;
     }
+    if (item.action == @selector(toggleWriteAccess:)) {
+        int device = int(item.tag);
+        auto &m = *screen->machine;
+        if (device < 0 || device > 4) return NO;
+        if (device) {
+            auto &d = m.drives[device-1];
+            item.title = d.writable ? @"Make Image Read-Only" : @"Make Image Writable";
+            if (d.file) {
+                NSString *name = [NSString stringWithUTF8String:d.path.filename().c_str()];
+                item.title = [item.title stringByAppendingFormat:@" • %@", name];
+            }
+        } else {
+            item.title = m.disk.writable ? @"Make Disk Read-Only" : @"Make Disk Writable";
+        }
+        return !logURL && (device || path) && canChangeWriteAccess(m, device);
+    }
     if (item.action==@selector(addCard:))return !screen->machine->attached[item.tag%4];
     if (item.tag>=0 && item.tag<4) {
         auto &c=screen->machine->cards[item.tag];
@@ -517,6 +534,9 @@ static NSString *resource(NSString *name) {
             [self warning:@"FuryDrive write failed. Check the backing media and retry."];
             return NO;
         }
+    return [self flushInternalDisk];
+}
+- (BOOL)flushInternalDisk {
     auto &d = screen->machine->disk;
     if (!d.dirty)
         return YES;
@@ -529,6 +549,28 @@ static NSString *resource(NSString *name) {
     }
     d.dirty = false;
     return YES;
+}
+- (void)toggleWriteAccess:(NSMenuItem *)item {
+    if (logURL || (!item.tag && !path) || !canChangeWriteAccess(*screen->machine, int(item.tag))) return;
+    auto &m = *screen->machine;
+    int device = int(item.tag);
+    bool writable = !(device ? m.drives[device-1].writable : m.disk.writable);
+    std::filesystem::path internal;
+    if (!device) {
+        if (!writable && ![self flushInternalDisk]) return;
+        internal = path.fileSystemRepresentation;
+        if (writable && ![NSFileManager.defaultManager
+                isWritableFileAtPath:[NSURL fileURLWithPath:path].URLByDeletingLastPathComponent.path]) {
+            [self warning:@"The disk’s folder is read-only. Mount a copy in a writable folder."];
+            return;
+        }
+    }
+    if (!setWriteAccess(m, device, writable, internal)) {
+        [self warning:@"Access unchanged. Check that the image is still the same file and can be saved."];
+        return;
+    }
+    [self title];
+    if (inspector.visible) [self updateInspector];
 }
 - (void)title {
     mountedDisk.title = path.lastPathComponent ?: @"";

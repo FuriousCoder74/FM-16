@@ -64,6 +64,8 @@ def main():
         run("cmake", "--build", "--preset", "release", "--parallel", "4", cwd=src)
         run("ctest", "--preset", "release", "-j4", cwd=src)
         build = src / "build"
+        shutil.copyfile(build / "FuryDeskSDK.zip", out / f"FuryDeskSDK-{args.version}.zip")
+        shutil.copyfile(build / shipped.SYSTEM_KIT, out / f"FuryDeskSystem-{args.version}.zip")
         for notice in NOTICES:
             shutil.copyfile(src / notice, build / notice)
         for app in ("FM-16", "FuryStudio"):

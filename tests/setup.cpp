@@ -9,6 +9,49 @@ int main(int argc, char **argv) {
     CHECK(argc==2);
     fs::path root=argv[1], file=root/"setup.txt", first=root/"one", second=root/"two";
     Machine m;
+    {
+        Machine live;
+        auto image = root/"test.f32";
+        std::ofstream(image, std::ios::binary).put(0);
+        fs::resize_file(image, 33554432);
+        CHECK(!canChangeWriteAccess(live, 0) && !canChangeWriteAccess(live, 5));
+        CHECK(live.mount(std::vector<Byte>(33554432), false));
+        live.disk.busy = true;
+        CHECK(!setWriteAccess(live, 0, true, image));
+        live.disk.busy = false;
+        CHECK(setWriteAccess(live, 0, true, image));
+        live.disk.dirty = true;
+        CHECK(!setWriteAccess(live, 0, false) && live.disk.writable);
+        live.disk.dirty = false;
+        CHECK(setWriteAccess(live, 0, false));
+        std::ofstream(image, std::ios::binary | std::ios::in).seekp(33554431).put(1);
+        CHECK(!setWriteAccess(live, 0, true, image) && !live.disk.writable);
+        live.eject();
+
+        live.installCard(3, Machine::FuryDrive);
+        CHECK(!canChangeWriteAccess(live, 4) && live.mountDrive(3, image, false));
+        auto &d = live.drives[3];
+        auto generation = d.generation;
+        live.cards[3].active = true;
+        CHECK(!setWriteAccess(live, 4, true));
+        live.cards[3].active = false;
+        CHECK(setWriteAccess(live, 4, true));
+        std::array<Byte, 512> bytes{};
+        bytes[0] = 123;
+        CHECK(d.block(300, true, bytes.data()));
+        d.dirty = true;
+        CHECK(setWriteAccess(live, 4, false) && !d.dirty && d.generation == generation);
+        bytes[0] = 0;
+        CHECK(!d.block(300, true, bytes.data()));
+        CHECK(d.block(300, false, bytes.data()) && bytes[0] == 123);
+#ifndef _WIN32
+        fs::rename(image, root/"original.f32");
+        std::ofstream(image, std::ios::binary).put(0);
+        fs::resize_file(image, 33554432);
+        CHECK(!setWriteAccess(live, 4, true) && !d.writable && d.generation == generation);
+        CHECK(d.block(300, false, bytes.data()) && bytes[0] == 123);
+#endif
+    }
     Setup setup;
     setup.boot=BootOrder::parse("link2,internal,link1");
     setup.filter=3;

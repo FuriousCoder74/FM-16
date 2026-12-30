@@ -1,0 +1,17 @@
+FuryDesk 0.9   /   Recovery
+
+Hold Shift when restarting to enter READY.
+For an HD in slot 2, type RUN LINK2:/BOOT.EXE.
+For an internal FuryDesk floppy, type DISKLOAD.
+Replace LINK2 with your actual slot.
+
+F6 shows the current system drive.
+Use Window > Reset layout to recover windows.
+Press F4, select Coast and Save to keep defaults.
+If DESK.CFG is damaged, rename it before saving.
+Back up your working HD while it is ejected.
+Always extract the original kit to a new image.
+
+Quit to READY or restart after a program halts.
+Keep the original system disk attached for return.
+If you replaced it, restart with the right disk.

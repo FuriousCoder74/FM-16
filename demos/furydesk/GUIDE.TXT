@@ -1,0 +1,69 @@
+FuryDesk 0.9   /   Terminal guide
+
+Try DIR to list files or VOLUMES to find a drive.
+PWD shows your current folder. CD .. goes up.
+CD / returns to the root of the same drive.
+Use CD LINK2:/ to switch to a mounted HD in slot 2.
+
+Space continues this guide. Esc stops it.
+
+Select a folder and click Terminal here.
+Each window keeps its own directory, draft and history.
+F2 opens another terminal. Tab cycles windows.
+Use Up and Down for history, Left and Right to edit.
+Older and Newer page through output. Live returns.
+Drag the lower-right grip to fit longer lines.
+
+TYPE displays a file. CLS clears the transcript.
+EXIT closes this terminal. Quit returns to READY.
+
+Running programs
+Double-click an EXE or type RUN DISK:/BOOT.EXE.
+Review the path. Tab then Return approves. Esc cancels.
+FuryOS reloads FuryDesk after a normal exit.
+Keep the system disk mounted. Restart after a crash.
+On an earlier ROM, Quit and type the command at READY.
+To return, RUN the desktop again, e.g. RUN LINK2:/BOOT.EXE.
+Both paths discard terminal drafts and history.
+
+Files in FuryDesk 0.9
+RO means read-only. RW allows writes.
+Use Disk or Hardware > FuryLink in the emulator
+to change access. Make a working copy first.
+
+Choose Actions or press Space in an open folder.
+C Copy   B Paste   M New dir   E Rename   X Delete
+Drag a file onto a folder or drive to review a copy.
+Tab changes buttons. Return chooses. Esc cancels.
+Cancel is selected first. Delete is permanent.
+
+Terminal examples on a writable floppy
+MD ART
+COPY GUIDE.TXT ART/
+REN ART/GUIDE.TXT NOTES.TXT
+DEL ART/NOTES.TXT
+
+DEL file YES skips the confirmation. Use with care.
+No overwriting, folder copies or folder deletion.
+Use a writable working disk and the updated 2.1 ROM.
+
+Desktop preferences
+Click Prefs or press F4. Try themes with 1, 2 or 3.
+Use (Return) keeps the theme for this session.
+Save (S) stores colors and window sizes and positions
+in BOOT:/DESK.CFG on your writable system disk.
+Cancel (Esc) undoes a preview. Drafts are never saved.
+
+16-bit calculator
+Click Calc or press F5. Esc returns to your window.
+N decimal   H hex   K clear   Backspace erase
++ - * / arithmetic    & | ^ ~ bitwise    Return =
+Unsigned values wrap at 65536. Division rounds down.
+
+Quick help and recovery
+Click ? or press F6 to find the system disk.
+Keep it mounted while a standalone program runs.
+Esc closes Help. Return opens the system root.
+Window > Reset layout restores the default positions.
+Hold Shift at restart for READY. To boot from slot 2
+at READY, enter RUN LINK2:/BOOT.EXE.
