@@ -1,4 +1,4 @@
-"""Low relief scenery. Camera-facing fronts with receding flanks and roofs."""
+"""Camera-facing effects. Terrain and vehicles use the banked solid table."""
 
 
 def source():
@@ -15,88 +15,10 @@ def source():
         tri(c, a, b, d)
         tri(c, a, d, e)
 
-    # Stone, wall, archive, service, locked/open gate, tank, tower, flare
-    start()
-    tri(3, (-9, -4, 0), (-3, 4, 0), (6, -4, 0))
-    tri(6, (-3, 4, 0), (5, 2, 1), (9, -4, 0))
-    tri(5, (-3, 4, 0), (9, -4, 0), (6, -4, 0))
-    start()
-    slab(4, -11, -4, 22, 13)
-    slab(7, -11, 7, 22, 2)
-    slab(2, -8, -4, 1, 11)
-    for station in (False, True):
-        start()
-        slab(2, 4, -4, 10, 12, 6, 2)
-        slab(6, -10, -4, 20, 12, 0, 3)
-        slab(8, -7, 7, 14, 1)
-        slab(2, -5, -4, 10, 8, 0, 1)
-        slab(4, -4, 1, 8, 1)
-        slab(3, 4, 8, 1, 7)
-        slab(14, -2, 5, 4, 1)
-        if station:
-            slab(14, -1, 3, 2, 5)
-    for closed in (True, False):
-        start()
-        for x in (-10, 7):
-            slab(3, x, -4, 3, 17)
-            slab(13, x, 10, 3, 1)
-        slab(5, -10, 12, 20, 2)
-        if closed:
-            slab(2, -7, -4, 14, 13)
-            slab(9, -7, 2, 14, 1)
-    start()
-    slab(1, -8, -4, 16, 3, 0, 1)
-    for x in (-6, -3, 0, 3, 6):
-        slab(4, x - 1, -4, 2, 2)
-    slab(3, -9, -2, 18, 4, 0, 3)
-    slab(6, -6, 1, 12, 1)
-    slab(2, -4, 2, 8, 3, 0, 1)
-    slab(1, -10, 3, 9, 1)
-    slab(15, -7, -1, 2, 1)
-    slab(15, 5, -1, 2, 1)
-    start()
-    for x in (-5, 4):
-        slab(3, x, -4, 1, 22)
-    for y in range(-4, 18, 5):
-        tri(4, (-5, y, 0), (-5, y + 1, 0), (5, y + 5, 0))
-        tri(4, (5, y, 0), (5, y + 1, 0), (-5, y + 5, 0))
-    slab(2, -8, 16, 16, 1)
-    slab(3, -1, 17, 2, 7)
+    shapes.extend([None] * 8)
     start()
     slab(15, -1, -1, 2, 2)
-    start()
-    tri(4, (-20, -4, 0), (-4, 13, 1), (17, -4, 0))
-    tri(6, (-4, 13, 1), (6, 10, 2), (17, -4, 0))
-    start()
-    slab(8, -13, -5, 26, 2)
-    slab(12, -8, -4, 14, 1)
-    start()
-    slab(3, -4, -4, 8, 1)
-    slab(12, -1, -4, 2, 2)
-    start()
-    slab(2, -11, -4, 22, 13, 0, 2)
-    slab(5, -7, 9, 14, 4)
-    slab(9, -7, 5, 14, 1)
-    slab(1, -2, 11, 4, 6)
-    start()
-    shapes[-1].extend(shapes[7])
-    slab(14, -3, 4, 6, 4)
-    slab(2, -2, 5, 4, 2)
-    start()
-    slab(2, -1, -4, 2, 12)
-    tri(3, (-6, 2, 0), (0, 16, 0), (6, 2, 0))
-    start()
-    slab(3, -8, -4, 16, 4, 0, 3)
-    tri(1, (-4, 0, 0), (3, 4, 1), (6, 0, 0))
-    shapes.append(shapes[4])
-    start()
-    slab(4, -4, -4, 8, 6)
-    slab(13, -3, -2, 6, 1)
-    slab(13, -1, -3, 2, 4)
-    start()
-    slab(3, -2, -4, 4, 20)
-    tri(6, (-9, 19, 1), (0, 12, 0), (9, 19, 1))
-    slab(2, -1, 14, 2, 8)
+    shapes.extend([None] * 10)
 
     # Flash, expanding fireball, breakup, rising smoke and dispersal.
     # Each silhouette is a radial fan over the last position of the tracks.
@@ -186,12 +108,13 @@ def source():
     slab(5, -6, -4, 12, 2, 0, 2)
     return (
         "\nmodel_table:\n.word "
-        + ",".join(f"m{i}" for i in range(len(shapes)))
+        + ",".join(f"m{i}" if shape else "0" for i, shape in enumerate(shapes))
         + "\n"
         + "".join(
             f"m{i}:\n"
             + "".join(".word " + ",".join(map(str, t)) + "\n" for t in shape)
             + ".word 0\n"
             for i, shape in enumerate(shapes)
+            if shape
         )
     )

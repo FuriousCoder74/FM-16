@@ -1,9 +1,37 @@
-; Near C ABI, shared list cursor at DRAM +32. Worker owns until RECV.
+; Near DRAM. Core 1 uses the SDK workspace and builds the scene from
+; P_LIST. Core 0 has its own page/cursor at +64/+96 and builds the HUD
+; above the scene. DMA packs both ranges together in Prism bank zero.
+.equ HUD_STATE,64
+asm_hud:
+ldi r10,HUD_STATE
+ldi r11,16
+st r0,[r10],P_PAGE
+ldi r0,HUD_BASE
+st r0,[r10],32
+ret
 asm_sin:
 call p3d_sin
 ldi r1,8
 sar r0,r1
 ret
+; The scene has no terminator in DRAM. All scene opcodes carry a word
+; length at +2 and a destination bank at +6. HUD commands are separate.
+asm_retarget:
+ldi r10,0
+ldi r11,16
+st r0,[r10],P_PAGE
+ld r1,[r10],32
+ldi r2,P_LIST
+ldi r3,16
+retarget_next:
+st r0,[r2],6
+ld r4,[r2],2
+add r4,r4
+add r2,r4
+cmp r2,r1
+jl retarget_next
+ret
+
 asm_begin:
 ldi r10,0
 ldi r11,16
@@ -15,13 +43,17 @@ st r0,[r10],P_CX
 ldi r0,76
 st r0,[r10],P_CY
 ret
-; offset, width, height, ink. Negative ink selects field or LUT.
+; offset, width, height, ink. Negative ink selects the LUT.
 asm_rect:
-push r8
+ldi r10,HUD_STATE
+jmp rect_start
+asm_scene_rect:
 ldi r10,0
+rect_start:
+push r8
 ldi r11,16
 ld r8,[r10],32
-ldi r4,P_LIMIT-28
+ldi r4,HUD_END-28
 cmp r8,r4
 jc rect_done
 st r0,[r8],4
@@ -42,6 +74,7 @@ st r1,[r8],18
 inc r1
 jmp rect_op
 rect_field:
+; The only negative ink is the full viewport Bayer COMBINE.
 st r1,[r8],14
 st r0,[r8],18
 neg r3
@@ -62,7 +95,7 @@ asm_type:
 push r6
 push r7
 push r8
-ldi r10,0
+ldi r10,HUD_STATE
 ldi r11,16
 ld r8,[r10],32
 mov r6,r1
@@ -83,7 +116,20 @@ add r3,r5
 mov r0,r3
 jmp type_loop
 type_print:
-ldi r5,P_LIMIT-24
+; Both font sizes have transparent spaces. Advance without a blit.
+ldi r5,32
+cmp r4,r5
+jnz type_glyph
+ldi r5,32768
+cmp r2,r5
+ldi r5,6
+jnz type_space
+add r5,r5
+type_space:
+add r0,r5
+jmp type_loop
+type_glyph:
+ldi r5,HUD_END-24
 cmp r8,r5
 jc type_done
 ldi r5,7
@@ -156,7 +202,7 @@ ldi r1,0
 lpm r2,[r0]
 st r2,[r10],40
 model_face:
-ldi r0,8800
+ldi r0,HUD_BASE-48
 cmp r8,r0
 jc model_done
 ld r4,[r10],40
@@ -217,32 +263,105 @@ pop r7
 pop r6
 ret
 
-asm_present:
+; Complete the previous GPU job. Scanline events share this interrupt,
+; so recheck GPU after waking. ACK before reading avoids a lost edge.
+asm_flip:
+mov r3,r0
+flip_busy:
+ldi r0,4096
+st r0,[r12],ACK0-MODEL
+ld r0,[r12],GPU-MODEL
+ldi r1,1
+cmp r0,r1
+jnz flip_ready
+wait 4096
+jmp flip_busy
+flip_ready:
+dec r0
+dec r0
+jnz flip_done
+st r0,[r12],BACK-MODEL
+st r3,[r12],BACK_H-MODEL
+ldi r2,128
+st r2,[r12],ACK0-MODEL
+st r1,[r12],FLIP-MODEL
+flip_done:
+ret
+
+; The prior command stream is complete. Upload while the pending
+; flip latches, but never start drawing into the visible page.
+asm_submit:
 push r8
 ldi r10,0
 ldi r11,16
 ld r8,[r10],32
-call p3d_finish
-mov r2,r0
-call p3d_submit
+ldi r0,P_LIST
+sub r8,r0
+mov r2,r8
+; Both prefixes are resident. Only transfer the dynamic suffixes.
+ld r3,[r10],P_PAGE
+dec r3
+ldi r1,LIST_STRIDE
+mul r3,r1
+ldi r1,FIELD_BYTES
+add r1,r3
+call p3d_upload
 test r0,r0
-jnz present_done
-call p3d_present
-ldi r0,0
-present_done:
+jnz submit_done
+add r1,r8
+ld r8,[r10],HUD_STATE+32
+call p3d_finish
+ldi r0,HUD_BASE-P_LIST
+sub r8,r0
+mov r2,r8
+ldi r0,HUD_BASE
+call p3d_upload
+test r0,r0
+jnz submit_done
+add r8,r1
+sub r8,r3
+submit_latch:
+ld r0,[r12],FLIP-MODEL
+test r0,r0
+jz submit_ready
+wait 128
+jmp submit_latch
+submit_ready:
+st r3,[r12],LIST-MODEL
+st r0,[r12],LIST_H-MODEL
+ldi r1,1
+shr r8,r1
+st r8,[r12],WORDS-MODEL
+st r1,[r12],SUBMIT-MODEL
+submit_done:
 pop r8
 ret
 
-; Copy a window from the skyline and instrument atlas in bank six.
-; R0 dst, R1 src, R2 width, R3 height. Source pitch 1024.
+; R0 dst, R1 src, R2 width, R3 height. Opaque sky/scope windows
+; use bank 6 (pitch 1024), keyed precipitation uses bank 3 (pitch 256).
+asm_weather:
+ldi r10,HUD_STATE
+ldi r4,3
+ldi r5,7
+jmp window_setup
 asm_window:
-push r8
+ldi r10,HUD_STATE
+jmp window_start
+asm_scene_window:
 ldi r10,0
+window_start:
+ldi r4,6
+ldi r5,2
+window_setup:
 ldi r11,16
+push r8
 ld r8,[r10],32
-ldi r4,P_LIMIT-24
-cmp r8,r4
+ldi r11,HUD_END-24
+cmp r8,r11
 jc window_end
+ldi r11,16
+st r4,[r8],16
+st r5,[r8]
 st r0,[r8],4
 ld r4,[r10],P_PAGE
 st r4,[r8],6
@@ -251,12 +370,15 @@ st r3,[r8],10
 ldi r4,320
 st r4,[r8],12
 st r1,[r8],14
-ldi r4,6
-st r4,[r8],16
-ldi r4,1024
-st r4,[r8],18
 ldi r4,2
-st r4,[r8]
+cmp r5,r4
+jnz window_keyed
+ldi r4,1024
+jmp window_pitch
+window_keyed:
+ldi r4,256
+window_pitch:
+st r4,[r8],18
 ldi r4,10
 st r4,[r8],2
 ldi r4,20

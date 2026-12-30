@@ -10,7 +10,7 @@ c++ -std=c++20 -O2 -I../core -I. ../demos/low_visibility/pilot.cpp libmachine.a 
 if [ "$#" -gt 0 ]; then
     exec lowvis/pilot "$@"
 fi
-for scenario in combat services campaign; do
+for scenario in bench walls dense audio printer instruments combat services campaign; do
     set --
     if [ "$scenario" != campaign ]; then
         set -- "$scenario"
