@@ -138,14 +138,29 @@ st r0,[r4],12
 ldi r3,2
 jmp rect_fill
 rect_sky:
+; -2 selects the light mask. -4..-8 select the sector panorama.
 ldi r1,2
 st r1,[r4],16
-ldi r2,320
-inc r3
-jz rect_copy
-ldi r0,20480
+ldi r0,-2
+cmp r3,r0
+jnz panorama
+ldi r0,40960
 ldi r2,96
 inc r1
+jmp rect_copy
+panorama:
+ldi r0,-4
+sub r0,r3
+ldi r2,2
+cmp r0,r2
+jl sky_offset
+sub r0,r2
+ldi r2,13
+st r2,[r4],16
+sky_offset:
+ldi r2,20480
+mul r0,r2
+ldi r2,320
 rect_copy:
 st r0,[r4],14
 st r2,[r4],18

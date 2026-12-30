@@ -357,6 +357,10 @@ int main(int argc, char **argv) {
     run(12);
     assert(v("frames") == freeze && v("mode") == 2);
     checkText(65, 2, 6, 0, "INTRUDER DETECTED.");
+    checkText(5, 2, 6, 1, "DIRECTOR:");
+    checkText(163, 191, 6, 0, "N");
+    checkText(174, 191, 6, 0, "D");
+    capture("route");
     tap(27);
     if (scenario == "gate") {
         // Run the lower bypass without activating any terminal.

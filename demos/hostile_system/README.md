@@ -6,7 +6,7 @@ Five sectors. One stolen archive leads to the next. Get inside the reactor and e
 
 ## Boot and play
 
-Mount **build/HostileSystem.f32** in the internal drive and restart with Shift released. On macOS use **⌘O** and **⌘R**. On Windows use **Ctrl+O** and **Ctrl+R**. Read-only mounting is fine. Choose **Start Campaign** to begin in Blackout. For practice, use A / D, the left and right arrows, or the stick to choose a later sector. **Start Sector** starts a fresh score at that sector with Rapid Fire. **New Seed** advances the layout number. Options toggle speech, effects audio, music and reduced graphics. Escape at the title returns to FuryOS.
+Use FuryOS 2.1. Mount **build/HostileSystem.f32** in the internal drive and restart with Shift released. On macOS use **⌘O** and **⌘R**. On Windows use **Ctrl+O** and **Ctrl+R**. Read-only mounting is fine. Choose **Start Campaign** to begin in Blackout. For practice, use A / D, the left and right arrows, or the stick to choose a later sector. **Start Sector** starts a fresh score at that sector with Rapid Fire. **New Seed** advances the layout number. Options toggle speech, effects audio, music and reduced graphics. Escape at the title returns to FuryOS.
 
 | Action | Mouse and keyboard | Joystick 1 |
 | --- | --- | --- |
@@ -18,6 +18,8 @@ Mount **build/HostileSystem.f32** in the internal drive and restart with Shift r
 | Dash | Right-click or press Shift | D |
 | Pause or go back | Esc | Keyboard |
 | Pause menu | R retries, Q returns to title | A resumes |
+
+Press Esc during play to see the sector route along the bottom. The cyan line marks your room. N marks a power node, D the archive, L a shortcut, W a Warden and E the exit. Disabled nodes turn red. Each sector has a distinct skyline behind the scrolling decks.
 
 Hold left and tap right to dash while firing. The runner fires and dashes in the facing direction. Moving the mouse does not change aim. The FM-16 exposes four action bits. Use Shift for dash on a two-button stick. After a loss, Enter, Space or joystick A retries the current sector with the same seed and kit. Your score from previous sectors stays banked. After extraction, use left or right to choose one kit for the next sector and confirm to continue. Esc returns to the title and ends the run. Scores and settings are in memory only.
 

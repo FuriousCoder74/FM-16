@@ -1,6 +1,6 @@
 # Hostile System verification
 
-Built on arm64 macOS with Apple Clang 21.0.0, Python 3.9.6, Pillow 11.3.0 and the release configuration of FM-16 commit `1fd35ca`. The disk checker accepted both read-only FuryFS1 images.
+Built on arm64 macOS with Apple Clang and the FuryOS 2.1 release configuration. The disk checker accepted both read-only FuryFS1 images.
 
 | Title | Recorded clear |
 | --- | --- |
@@ -29,7 +29,7 @@ FuryCC previously rejected the first instruction in `scalar()` when emitting the
 
 ### Disk and replay checks
 
-The [build and test commands](README.md#build) generate the disks, assembly, IR, address maps, resources, a sector manifest with SHA-256 hashes, pilot logs, RGB captures and input traces under `build/`. The game disk has SHA-256 `d82b7fbc8168104dd9b67b746d1ed008a0820e6cf79e25e233b57f56855e7f96`. The standalone speech disk has SHA-256 `f5184f7cf1d698e63d64f1930b0da6cbc893d9d42dd13d5a9ec9cbb8c5b17739`.
+The [build and test commands](README.md#build) generate the disks, assembly, IR, address maps, resources, a boot segment manifest with SHA-256 hashes, pilot logs, RGB captures and input traces under `build/`. The game disk has SHA-256 `b56704ce65223d781ef1c2446b8d007f8154e4b899537af61d5fd65752d05ed9`. The standalone speech disk has SHA-256 `f5184f7cf1d698e63d64f1930b0da6cbc893d9d42dd13d5a9ec9cbb8c5b17739`.
 
 [pilot.cpp](pilot.cpp) reads guest symbols and schedules keys, mouse buttons and joystick bits through the stock Machine input API. It never writes guest memory. After boot and title settling at tick 100,000,000 it starts counting refreshes. The [45-event trace](blackout.events) also runs independently in the release CLI. At tick 778,800,000 its PPM matched the pilot's extraction frame byte for byte with SHA-256 `be175e5aae223a1154b498b7e185de69d4b196189a5802af6c54feafad25b833`.
 
@@ -59,21 +59,21 @@ Each physical line the pilot reads Prism's remaining scan budget after the first
 
 | Full campaign | Median | p95 | p99 | Max |
 | --- | ---: | ---: | ---: | ---: |
-| Core 0 active slots per 200,000 | 105,500 | 123,500 | 129,500 | 158,500 |
+| Core 0 active slots per 200,000 | 105,500 | 123,500 | 130,000 | 158,500 |
 | Core 1 active slots per 200,000 | 0 | 2,000 | 155,000 | 200,000 |
 
-The worker uses full frames in short synthesis bursts. The simulation never waits for an utterance. Over the campaign run, arbitration granted 66,810,693 DRAM requests, 12,313,342 VRAM requests and 409,744 ARAM requests. The busiest refresh sampled DMA 0 on five lines, DMA 3 on 14 and the GPU on 203, measured separately. The largest spoken segment in this run was 12,752 bytes. Speech delay measures frames from a busy job to Clover trigger. Campaign peak stereo sample magnitude was 15,819 out of 32,768. Desktop GUI speed, Windows, physical Pi performance and cross-host determinism are unverified.
+The worker uses full frames in short synthesis bursts. The simulation never waits for an utterance. Over the campaign run, arbitration granted 66,881,293 DRAM requests, 12,313,882 VRAM requests and 409,744 ARAM requests. The busiest refresh sampled DMA 0 on six lines, DMA 3 on 14 and the GPU on 203, measured separately. The largest spoken segment in this run was 12,752 bytes. Speech delay measures frames from a busy job to Clover trigger. Campaign peak stereo sample magnitude was 16,557 out of 32,768. Desktop GUI speed, Windows, physical Pi performance and cross-host determinism are unverified.
 
 ## Machine ownership and memory
 
-The executable occupies 61,952 bytes including 50,134 bytes of PRAM code. The normal loader locks it before the worker starts. All addresses below are hex. DRAM allocations include both full FuryCC frame areas. The remainder of banks 11 and 12 and most of bank 13 stay available.
+The executable occupies 882,688 bytes including 50,544 bytes of PRAM code. The normal loader locks it before the worker starts. All addresses below are hex. DRAM allocations include both full FuryCC frame areas. The remainder of banks 11 and 12 and most of bank 13 stay available.
 
 | DRAM interval | Purpose |
 | --- | --- |
 | 100000–10001F | Display cursors |
 | 100400–10081F | Two maps and at most 64 sprite descriptors |
 | 101000–103FFF | Command staging |
-| 104000–106B41 | Initialized tables, state, entities and job buffers |
+| 104000–106B17 | Initialized tables, state, entities and job buffers |
 | 108000–10BFFF | Core 1 near frames, descending from C000 |
 | 10C000–10FFFF | Core 0 near frames, descending from FFFE |
 | 110000–117FFF | Single signed PCM staging buffer |
@@ -82,11 +82,11 @@ The executable occupies 61,952 bytes including 50,134 bytes of PRAM code. The no
 | 13F000–13FBFF | Core 0 hardware stack |
 | 13FC80–13FEFF | Reserved for FuryOS |
 
-The lowest sampled near frame offsets in the campaign run were 62,844 and 48,450 decimal for cores 0 and 1. The hand-written drivers borrow R6 and are excluded. The lowest sampled stack offsets were 64,470 and 61,388. The executable uses the FuryCC frame guards. Samples are observations, not static bounds.
+The lowest sampled near frame offsets in the campaign run were 62,896 and 48,450 decimal for cores 0 and 1. The hand-written drivers borrow R6 and are excluded. The lowest sampled stack offsets were 64,470 and 61,388. The executable uses the FuryCC frame guards. Samples are observations, not static bounds.
 
-VRAM banks 0 and 1 alternate framebuffer pages. Bank 2 stores a sky strip and 96×64 light cone. Bank 3 contains four font ramps, 4 the sprite atlas, 5 the alternating descriptors and synchronous list, and 6 the paired menu surfaces. During play, four 64×16 sprites reuse the menu space to display up to 21 characters of dialogue alongside the speaker label. They sit below the top status bar at priority 14 so the runner stays visible on high jumps. Pause and result screens use the vacant status row instead. The 386,560-byte tile atlas starts at bank 7. Bank E holds 15 background and 16 foreground maps in 2,048-byte slots, including the finale. Bank F holds inverse matrices and twelve 3,200-byte raster tables ending at offset FE00 exclusive. Each logical row has two identical physical rows. A separate 65,536-byte LUT remaps sky pixels under the moving searchlight. The full-room lighting transition uses palette banks. The HUD uses fixed inks and transparent gaps in both maps.
+VRAM banks 0 and 1 alternate framebuffer pages. Bank 2 stores two 320×64 sky strips and the 96×64 light cone. Bank D stores three more strips. Bank 3 contains four font ramps, 4 the sprite atlas, 5 the alternating descriptors and synchronous list, and 6 the paired menu surfaces. During play, four 64×16 sprites reuse the menu space to display up to 21 characters of dialogue alongside the speaker label. They sit below the top status bar at priority 14 so the runner stays visible on high jumps. Pause and result screens use the vacant status row instead. The 386,560-byte tile atlas starts at bank 7. Bank E holds 15 background and 16 foreground maps in 2,048-byte slots, including the finale. Bank F holds inverse matrices and twelve 3,200-byte raster tables ending at offset FE00 exclusive. Each logical row has two identical physical rows. A separate 65,536-byte LUT remaps sky pixels under the moving searchlight. The full-room lighting transition uses palette banks. The HUD uses fixed inks and transparent gaps in both maps.
 
-DMA 2 loads sector-aligned art and LUT resources once. DMA 0 transfers descriptors and lists. The CPU waits for GPU completion before flipping and changes layer pointers in the top HUD strip. DMA 3 uploads completed speech to alternating 32 KiB ARAM regions starting at 0 and 8000. Core 0 alone writes Clover and Prism. Speech and AI each own one outstanding pipe token. AI samples relative positions every eight steps and commits seven steps later with a room generation check. Canceled voice jobs drain before reuse. One pending higher-priority line can replace a lower-priority line. The HUD owns the timer.
+FuryOS loads the graphics, score and LUT directly from the v2 executable before entry. DMA 0 transfers descriptors and lists. The CPU waits for GPU completion before flipping and changes layer pointers in the top HUD strip. DMA 3 uploads completed speech to alternating 32 KiB ARAM regions starting at 0 and 8000. Core 0 alone writes Clover and Prism. Speech and AI each own one outstanding pipe token. AI samples relative positions every eight steps and commits seven steps later with a room generation check. Canceled voice jobs drain before reuse. One pending higher-priority line can replace a lower-priority line. The HUD owns the timer.
 
 ## Soundtrack
 
