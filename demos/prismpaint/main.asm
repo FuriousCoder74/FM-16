@@ -34,6 +34,7 @@
 .equ matte,60
 .equ draft,62
 .equ editing,64
+.equ texture,66  ; solid, stipple, wood or weave
 .equ command,128
 .equ info,504
 .equ width,508
@@ -166,16 +167,31 @@ cmp r0,r1
 jle brush_ok
 ldi r1,8
 cmp r0,r1
-jnz loop
+jz brush_ok
+; Keys 6 through 8 choose a texture at the current pen width.
+ldi r1,4
+sub r0,r1
+st r0,[r10],texture
+ldi r0,68
+jmp set_tool
 brush_ok:
 st r0,[r10],brush_index
 ld r0,[r10],tool
 ldi r1,69
 cmp r0,r1
 jz select_tool
+ldi r0,68
+jmp set_tool
 pen:
 ldi r0,68
 select_tool:
+ldi r1,68
+cmp r0,r1
+jnz set_tool
+; An explicit D or Pen click returns to solid ink.
+ldi r1,0
+st r1,[r10],texture
+set_tool:
 st r0,[r10],tool
 jmp show
 

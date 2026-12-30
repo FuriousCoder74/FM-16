@@ -119,33 +119,47 @@ def compile_game(source):
     data = mod.data[1024:]
     end = (len(data.rstrip(b"\0")) + 1) & ~1
     parts = [("PRAM", 0, code)]
+    if not probe:
+        # The dial driver reads bank 3 directly with LPM. Keep its patch
+        # offsets independent of the code length and omit the gap on disk.
+        parts.append(("PRAM", 3 * 65536, (out / "dial.bin").read_bytes()))
     if end:
         parts.append(("DRAM", 1024, data[:end]))
     if len(data) > end:
         parts.append(("DRAM", 1024 + end, len(data) - end))
-    return boot.pack_segments(parts)
+    if not probe:
+        parts.append(("VRAM", 0, (out / "COMMON.PAK").read_bytes()))
+    return boot.pack_segments(parts, version=1 if probe else 2)
 
 
 drivers = (here / "drivers.asm").read_text()
-if not probe:
-    if "--code" not in sys.argv:
-        import details
-
-        (out / "dial.bin").write_bytes(details.dial()[1])
-    drivers += '\ndial_indices:\n.incbin "dial.bin"\n'
-else:
-    drivers += "\ndial_indices:\n.word 0\n"
-exe = compile_game("probe.c" if probe else "game.c")
-(out / "BOOT.EXE").write_bytes(exe)
 if not probe and "--code" not in sys.argv:
     import assets
+    import details
+
+    (out / "dial.bin").write_bytes(details.dial()[1])
 
     assets.generate(out)
+
+# A larger boot image moves the first cluster of the streamed packs.
+pos = disk.cluster_offset(disk.FIRST_RESOURCE) // 512
+for attempt in range(3):
+    (out / "layout.h").write_text(f"#define PACK_START {pos}\n")
+    exe = compile_game("probe.c" if probe else "game.c")
+    actual = disk.cluster_offset(disk.first_resource(len(exe))) // 512
+    if actual == pos:
+        break
+    pos = actual
+else:
+    raise ValueError("unstable Reef disk layout")
+(out / "BOOT.EXE").write_bytes(exe)
 names = ["SAV0.DAT", "SAV1.DAT", "SCORE.DAT"]
 for name in names:
     (out / name).write_bytes(bytes(2048))
 if not probe:
-    names = ["COMMON.PAK", "TITLE.PAK"] + [f"L{i}.PAK" for i in range(1, 6)] + names
+    names = ["TITLE.PAK"] + [f"L{i}.PAK" for i in range(1, 10)] + [
+        f"C{i}.MAP" for i in range(1, 10)
+    ] + names
 image = disk.build(exe, [], set(), [f"{n}={out / n}" for n in names])
 path = out / "Probe.f32" if probe else out.parent / "Reef.f32"
 if path.exists() and not probe:
@@ -157,12 +171,13 @@ if path.exists() and not probe:
                 sys.exit(f"Keep the played image outside build/ before rebuilding {path}")
 
 report = {"sha256": hashlib.sha256(image).hexdigest(), "boot": boot.inspect_exe(exe)}
-pos = 200
 for name in names:
     data = (out / name).read_bytes()
     assert disk.catalog(image)[name].start == pos * 512
+    if name.endswith(".MAP"):
+        assert len(data) == 640 * 400
     if name.endswith(".PAK"):
-        expected = {"COMMON.PAK": 128, "TITLE.PAK": 772}.get(name, 1284)
+        expected = 772 if name == "TITLE.PAK" else 1284
         assert len(data) == 512 * expected
     assert image[pos * 512 : pos * 512 + len(data)] == data
     report[name] = dict(sector=pos, bytes=len(data), crc=zlib.crc32(data))

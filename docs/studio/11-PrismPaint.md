@@ -26,7 +26,7 @@ changes every pixel using that index, including frames and tiles.
 
 ## Paint on the FM-16
 
-Copy `build/PrismPaint.f32` outside the build tree. In FM-16 choose
+Use FuryOS 2.1 for the native editor. Copy `build/PrismPaint.f32` outside the build tree. In FM-16 choose
 **Disk → Mount FuryDisk**, select the copy or a Mac export and
 enable **Allow guest writes to this image**. Restart with Command-R.
 
@@ -47,6 +47,7 @@ bring it back. **Help** lists the keys.
 |:---|:---|:---|
 | Pen / Erase | D / E | Draw with ink or color zero |
 | 1–5, 9 | 1–5, 9 | Set brush width in image pixels |
+| Textured pen | 6 / 7 / 8 | Stipple, wood grain or weave at the selected width. D restores solid ink. |
 | Fill / All | F / C | Fill a connected region or the whole image |
 | Copy / Paste | X / V | Drag a rectangle, then click to place it |
 | Zoom / 1X | Z / 0 | Enlarge at a point or return to full view |

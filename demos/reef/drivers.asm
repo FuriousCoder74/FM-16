@@ -407,15 +407,10 @@ ret
 ; The 18x18 reel maps share a deduplicated indexed8 atlas in bank 15.
 asm_dial:
 add r0,r0
-ldi r1,dial_indices
-add r0,r1
-ldi r1,0
+ldi r1,3
 lpm r2,[r0]
-ldi r0,dial_indices
-add r0,r2
-push r0
-ldi r0,dial_indices+64
-ldi r1,0
+push r2
+ldi r0,64
 ldi r2,16384+14*320+31*4
 ldi r3,16
 ldi r4,18
@@ -437,7 +432,7 @@ jnz dial_row
 pop r0
 dial_patch:
 lpm r2,[r0]
-cmp r2,r1
+test r2,r2
 jz dial_done
 inc r0
 inc r0

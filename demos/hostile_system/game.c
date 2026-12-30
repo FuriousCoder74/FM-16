@@ -5,7 +5,6 @@
 typedef unsigned U;
 #define W(n, v) fm_write(FM_##n, v)
 #define GET(n) fm_read(FM_##n)
-int asm_stream(int, int, int, int);
 int asm_poll(void);
 int asm_free(void);
 void asm_palette(const U *);
@@ -591,9 +590,6 @@ void update(void) {
 
 #include "screen.h"
 int fm_main(void) {
-    for (int i = 0; i < ASSET_WORDS; i += 3)
-        if (asm_stream(resources[i], resources[i + 1], 0, resources[i + 2]))
-            return 1;
     fm_mode(1);
     W(CURSOR, 0);
     W(TILES_H, 5);

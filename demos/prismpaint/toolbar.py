@@ -1,5 +1,7 @@
 """Build the true-color sprite panel and its mouse targets together."""
 from pathlib import Path
+from math import sin, tau
+import random
 from struct import pack
 
 HERE = Path(__file__).resolve().parent
@@ -112,10 +114,21 @@ def build(root, palette):
     cube = [round((i>>5)*31/7)*2048 + ((i>>2)&7)*9*32 + round((i&3)*31/3)
             for i in range(256)]
     (root/'sets.pal').write_bytes(palette + pack('<512H', *gray, *cube))
+    # Canvas-anchored masks. Each 256-square texture wraps at both edges.
+    rng = random.Random(16)
+    grain, wood, weave = bytearray(), bytearray(), bytearray()
+    for y in range(256):
+        for x in range(256):
+            grain.append(rng.randrange(8) < 3)
+            wave = 3*sin(tau*x/128) + 2*sin(tau*(x+2*y)/64)
+            wood.append((y + wave) % 8 < 3)
+            weave.append((x if (x//8 + y//8) % 2 else y) % 4 < 2)
+    (root/'brushes.bin').write_bytes(grain + wood + weave)
     (root/'paint.asm').write_text(
         f'.include "{(HERE / "main.asm").as_posix()}"\n'
         '.section PRAM\n'
         'hit_keys: .byte ' + ','.join(map(str, targets)) + '\n'
+        'brushes:\n.incbin "brushes.bin"\n'
         '.section ARAM\n'
         'tool_art:\n.incbin "tools.rgb"\n'
         'tool_tables:\n.incbin "tools.spr"\n'

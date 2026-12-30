@@ -22,7 +22,7 @@ def connected(points, start):
 def inspect_world(image, budget):
     out = Path(__file__).resolve().parents[2] / "build/reef"
     masks = json.loads((out / "addresses.json").read_text())["@masks"]
-    seg = budget["boot"]["segments"][1]
+    seg = next(s for s in budget["boot"]["segments"] if s["region"] == "DRAM")
     p = 72 * 512 + seg["file_offset"] + masks - (seg["address"] - 0x100000)
     for mask in struct.unpack_from("<16H", image, p):
         points = {(i % 4, i // 4) for i in range(16) if mask >> i & 1}
@@ -34,10 +34,13 @@ def inspect_world(image, budget):
             assert all(0 <= x < 5 and 0 <= y < 4 for x, y in rotated)
         assert rotated == points
     species = set()
-    for l in range(1, 6):
+    for l in range(1, 10):
         sector = budget[f"L{l}.PAK"]["sector"]
         m = struct.unpack_from("<1024H", image, sector * 512)
         w, h, ports, land, _, count = m[256:262]
+        assert 1 <= ports <= 3 and all(m[262:262+ports])
+        if l == 7:
+            assert count > 13  # Three salvage sites at schools 3, 8 and 13.
         assert 40 <= w <= 255 and 25 <= h <= 255 and 4 * w * h < 65536
         offset = (sector + 772) * 512
         tiles = np.frombuffer(image, dtype="<u4", count=w * h, offset=offset)

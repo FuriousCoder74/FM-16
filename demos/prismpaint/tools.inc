@@ -95,6 +95,49 @@ ld r6,[r10],stroke
 stamp_row:
 call position
 mov r7,r4
+ld r1,[r10],texture
+test r1,r1
+jz stamp
+ld r0,[r10],tool
+ldi r7,69
+cmp r0,r7
+mov r7,r4
+jz stamp
+; Index the immutable mask by image coordinates, even across canvas
+; banks and clipped strokes. Repeated stamps never darken overlaps.
+push r4
+push r5
+dec r1
+mov r4,r8
+texture_pixel:
+mov r0,r9
+ldi r5,8
+shl r0,r5
+ldi r5,255
+and r5,r4
+or r0,r5
+ldi r5,brushes
+add r0,r5
+jnc brush_mask_read
+inc r1
+brush_mask_read:
+lpmb r5,[r0]
+test r5,r5
+jz brush_mask_skip
+stb r6,[r2]
+brush_mask_skip:
+ld r1,[r10],texture
+dec r1
+inc r4
+inc r2
+jnz brush_mask_next
+inc r3
+brush_mask_next:
+dec r7
+jnz texture_pixel
+pop r5
+pop r4
+jmp next_stamp_row
 stamp:
 stb r6,[r2]
 inc r2
@@ -103,6 +146,7 @@ inc r3
 stamp_next:
 dec r7
 jnz stamp
+next_stamp_row:
 inc r9
 cmp r9,r5
 jle stamp_row

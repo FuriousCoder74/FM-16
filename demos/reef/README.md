@@ -2,6 +2,8 @@
 
 ## Play
 
+This disk requires FuryOS 2.1. Press **M** while sailing for the chapter chart. The boat shows your position, H marks a harbor and gold beads mark unfished schools. Left-click a bead, then press **M** or **Esc** to sail toward the gold marker. Right-click on the chart to clear it. The marker disappears after the catch or a level load.
+
 On Windows, copy `build\Reef.f32` outside the build folder. Mount the copy writable with **Ctrl+Shift+O** or read-only with **Ctrl+O**. Press **Ctrl+R** to reboot or enter `DISKLOAD` at the FuryOS prompt. **Ctrl+E** saves completed writes and unmounts the disk.
 
 Copy the [locally built](#build) disk image `build/Reef.f32` outside the build directory. In FM-16 press ⌘O, choose the copy and enable **Allow guest writes to this image** to save checkpoints and scores. Press ⌘R to boot, or enter `DISKLOAD` at the FuryOS prompt. Eject with ⌘E or quit normally to flush writes. Read-only play is supported.
@@ -21,15 +23,25 @@ Select **New Game** with Return. Steer right to the jumping fish beside the star
 
 Hunters can follow you around islands. After a damaging attack, watch for the splash and a brief dive. While submerged they cannot take damage or set off buoys. Expect the next approach from a different direction.
 
-The next chapter restores five hull units and carries over your credits, upgrades and unused ammunition. The first harbor pays 104–120% of base value depending on the chapter. The second pays 131–155%. Repairs cost 10 per point and buoys cost 20. Rod, engine, harpoon, hold and rack upgrades begin at 50, 75, 80, 60 and 55. Higher tiers cost three and five times base. You score 25 per catch, one point per credit earned and 500 times the chapter number per victory, capped at 30,000. The top five results record chapter and score.
+The next chapter restores five hull units and carries over your credits, upgrades and unused ammunition. The first harbor pays 104–136% of base value depending on the chapter. The second pays 131–179%. The Rainline’s third harbor pays 190%. Repairs cost 10 per point and buoys cost 20. Rod, engine, harpoon, hold and rack upgrades begin at 50, 75, 80, 60 and 55. Higher tiers cost three and five times base. You score 25 per catch, one point per credit from fish sales and 500 times the chapter number per victory, capped at 30,000. The top five results record chapter and score.
 
 | Chapter | World | Hunter | HP | Tactic |
 |---|---|---|---:|---|
 | Sunspun Lagoon | 1280 × 800 | Reef shark | 6 | Sidestep the marked charge. |
 | Coral Maze | 1600 × 1024 | Hammerhead | 9 | Dodge across its path as soon as the target appears. |
+| Trade Winds | 1792 × 1152 | Mako | 10 | Watch for porpoises near the windmill. Dodge early and exploit the long recovery. |
 | Ember Isles | 1920 × 1216 | Great white | 12 | Keep moving after its second aim. |
+| Wreckwater | 2112 × 1344 | Ironjaw | 13 | Sail over three gold chests for 60 credits each. Hold fire during the armored charge. |
+| The Rainline | 2240 × 1408 | Wake hunter | 14 | Watch the wake lock through the squalls. Change course late. |
 | Serpent's Reach | 2240 × 1408 | Sea serpent | 15 | Dodge early and fire after it surfaces. |
+| The Drowned Crown | 2560 × 1600 | Crown ray | 16 | Alternate vertical and horizontal dodges. Aim at the crown during recovery. |
 | The Hollow Atoll | 2560 × 1600 | Kraken | 20 | Move vertically out of the marked sweep. Shoot the heart during recovery. The second phase shortens the warning. |
+
+| Trade Winds | Wreckwater |
+|---|---|
+| ![Mako and porpoises](../../docs/reef/boss6.png) | ![Ironjaw alongside the wreck](../../docs/reef/boss7.png) |
+| **The Rainline** | **The Drowned Crown** |
+| ![Wake hunter in the rain](../../docs/reef/boss8.png) | ![Crown ray beneath the boat](../../docs/reef/boss9.png) |
 
 ## Build
 

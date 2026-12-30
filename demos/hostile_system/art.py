@@ -105,9 +105,9 @@ def lamp(x, y, c=60):
     box(x - 1, y, 3, 1, c + 2)
 
 
-def sky():
+def sky(sector):
     canvas(320, 64)
-    rng = random.Random(892)
+    rng = random.Random(892 + sector)
     for y in range(64):
         for x in range(320):
             im.putpixel((x, y), min(55, 48 + (y + rng.randrange(8)) // 9))
@@ -117,13 +117,39 @@ def sky():
         if x % 5 == 0:
             box(x + 2, y - 11, 2, 12, 49)
             box(x + 2, y - 12, 2, 1, 59)
+    for x in range(16, 320, 64):
+        y = rng.randrange(3, 17)
+        if sector == 1:  # lit glass towers
+            box(x, y, 22, 64, 48)
+            for j in range(y+2, 48, 4):
+                for i in range(x+2, x+20, 4):
+                    box(i, j, 2, 2, rng.choice([49, 51, 53]))
+        elif sector == 2:  # furnace chimneys
+            box(x, y, 9, 64, 48)
+            box(x-1, y, 11, 3, 58)
+            line(x, y+8, x+19, y-1, 51, 2)
+        elif sector == 3:  # antenna dishes
+            line(x, y+9, x, 58, 48, 3)
+            for i in range(-13, 14):
+                box(x+i, y+9-i*i//19, 1, 3, 48)
+            line(x, y+8, x, y, 49)
+            box(x-1, y, 3, 2, 59)
+        elif sector == 4:  # cooling towers
+            for j in range(48):
+                r = 9 + (j-13)**2//60
+                box(x-r, y+j, 2*r, 1, 48)
+            box(x-12, y, 24, 2, 59)
+    return im.tobytes()
+
+
+def cone():
     # Tapered LUT lighting cone in the same bank.
     mask = Image.new("L", (96, 64))
     for y in range(64):
         for x in range(96):
             if abs(x - 12 - y * 0.79) < 3 + y * 0.44:
                 mask.putpixel((x, y), 1 if abs(x - 12 - y * 0.79) < 2 + y * 0.35 else 2)
-    return im.tobytes() + mask.tobytes()
+    return mask.tobytes()
 
 
 def background(i):
@@ -821,7 +847,7 @@ def resources():
         entries = tiles.pack(horizon() if make == background else skyline())
         maps.extend(entries.ljust(2048, b"\0"))
     print("Resident tiles", len(tiles.art) // 256)
-    assert len(tiles.art) <= 7 * 65536 and len(maps) <= 65536
+    assert len(tiles.art) <= 6 * 65536 and len(maps) <= 65536
     layers, maps = maps, bytearray(24576)
     maps.extend(b"".join(matrix(i * math.tau / 32) for i in range(32)))
     shifts = len(maps)
@@ -852,10 +878,11 @@ def resources():
         for v in range(256)
     )
     return {
-        "SKY.BIN": (34, sky()),
+        "SKY.BIN": (34, sky(0) + sky(1) + cone()),
         "FONT.BIN": (35, font),
         "SPRITES.BIN": (36, spritesheet),
         "STEEL.BIN": (39, tiles.art),
+        "TOWERS.BIN": (45, sky(2) + sky(3) + sky(4)),
         "LAYERS.BIN": (46, layers),
         "MAPS.BIN": (47, maps),
         "LIGHT.LUT": (50, lut),

@@ -13,6 +13,16 @@ void navigation(void) {
             y = p[1] + 97 - camy;
         }
     }
+    if (markedSchool) {
+        int i = markedSchool - 1;
+        if (g[SPOTS + i])
+            markedSchool = 0;
+        else {
+            priority = 0xe00;
+            sprite(40, clamp(meta[400 + 3*i] - camx, 12, 628),
+                       clamp(meta[401 + 3*i] - camy - 24, 32, 388));
+        }
+    }
     if (x >= -15 && x <= 654 && y >= 20 && y - 78 < 400)
         return;
     priority = 0xe00;
@@ -40,7 +50,18 @@ void ocean(void) {
     for (int j = 0; j < 3; j++)
         sprite(35 + ((frame / 13 + j) & 1), 280 + sn(frame / 3 + j * 2) * 2 - camx,
                218 + cs(frame / 3 + j * 3) - camy);
-    int sailing = !surfLost && level < 4;
+    if (level == 6)
+        for (int i = 0; i < 2; i++) {
+            int t = age + i * 27;
+            sprite(30 + ((t / 12) & 1), 380 + (t & 511) - camx, 452 + i * 29 + sn(t/3)/5 - camy);
+        }
+    if (level == 7)
+        for (int i = 0; i < 3; i++) {
+            int j = 400 + 3 * (3 + i * 5);
+            if (!(G(SALVAGE) & (1 << i)))
+                sprite(30 + ((age/16) & 1), meta[j] - camx, meta[j+1] - camy + sn(age/2)/20);
+        }
+    int sailing = !surfLost && (level < 4 || level == 6);
     mirror(3, sailing ? 24 : -1, surfX - camx, surfY - camy + 17);
     if (sailing)
         sprite(28, surfX - camx, surfY - camy);
@@ -49,7 +70,7 @@ void ocean(void) {
     int x = 660 + cs(age / 13), y = 304 + sn(age / 13) / 2;
     sprite(8, x - camx, y - camy);
     mirror(2, 8, x - camx, y - camy + 15);
-    if (level >= 4 && (!ai || hp)) {
+    if ((level == 4 || level == 5 || level == 8) && (!ai || hp)) {
         for (int j = 0; j < 12; j++)
             sprite(39, (j * 119 + 8192 - frame % 4096 * 2) % 640, (frame % 512 * 5 + j * 83) % 400);
     }
@@ -78,6 +99,8 @@ void monster(void) {
             sprite(37, wx - camx, wy - camy);
         }
     }
+    if (level == 9 && ai == 3)
+        sprite(37, wx - camx, wy - camy);
     if (level == 4)
         for (int i = 1; i < 5; i++)
             sprite(30 + i % 2, x - i * 15, y + sn(frame + i * 9) / 4);
@@ -87,9 +110,12 @@ void monster(void) {
     mirror(1, art, x, y + 15);
     if (ai == 2 && hp) {
         sprite(34, G(TX) - camx, G(TY) - camy);
-        if (level == 5)
+        if (level == 5 || level == 9) {
+            int vertical = level == 9 && (G(TURN) & 1);
             for (int i = -2; i <= 2; i++)
-                sprite(38, G(TX) + i * 51 - camx, G(TY) - camy);
+                sprite(38, G(TX) + (vertical ? 0 : i * 51) - camx,
+                       G(TY) + (vertical ? i * 51 : 0) - camy);
+        }
     }
     if (flash || !hp)
         sprite(37, x + sn(frame * 4) / 3, y + cs(frame * 3) / 3);
@@ -137,7 +163,13 @@ void hud(void) {
         else if (ai == 5)
             gold(31, 46, "DIVED! WATCH THE SEA");
         else if (ai == 2)
-            gold(29, 46, level == 5 ? "SWEEP! MOVE UP OR DOWN" : "DIVE CLEAR!");
+            gold(29, 46, level == 9 ? (G(TURN) & 1 ? "MOVE SIDEWAYS!" : "MOVE UP OR DOWN!") :
+                        level == 8 ? "WAKE LOCK! TURN NOW" : level == 6 ? "MAKO RUSH!" :
+                        level == 5 ? "SWEEP! MOVE UP OR DOWN" : "DIVE CLEAR!");
+        else if (ai && level == 9)
+            gold(30, 46, ai == 4 ? "FIRE AT THE CROWN" : "ARMORED");
+        else if (ai && level == 7 && ai == 3)
+            gold(30, 46, "IRONJAW ARMORED");
         else if (ai && level == 5)
             gold(30, 46, ai == 4 ? "FIRE AT THE HEART" : "ARMORED");
         else if (ai && level == 4 && ai < 3)

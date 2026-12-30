@@ -25,6 +25,9 @@ from cloverseq import Score
 
 
 class Guest(native.Guest):
+    # Hostile System and FurySpeak retain their 16 KiB workspace.
+    data_base = 16384
+
     def __init__(self, ir):
         ir = re.sub(r"range[(][^)]*[)] ", "", ir)
 
@@ -140,25 +143,13 @@ def build():
     for i, name in enumerate(rooms.sectors):
         header += f'if(i=={i})return "{name}";\n'
     header += 'return "";}\n'
-    header += f"#define ASSET_WORDS {len(assets)*3}\n"
-    raw = []
+    preload = []
     manifest = {}
-    for name, (bank, data) in assets.items():
+    for name, (bank, data) in sorted(assets.items(), key=lambda item: item[1][0]):
         (out / name).write_bytes(data)
-        raw.append(f"{name}={out/name}")
-        manifest[name] = dict(
-            bank=bank, size=len(data), sha256=hashlib.sha256(data).hexdigest()
-        )
-    cat = disk.catalog(
-        disk.build(boot.pack_segments([("PRAM", 0, bytes(512))]), [], set(), raw)
-    )
-    for n, info in manifest.items():
-        info["sector"] = cat[n].start // 512
-        info["count"] = (info["size"] + 511) // 512
-    header += array(
-        "resources",
-        [m[k] for m in manifest.values() for k in ("sector", "count", "bank")],
-    )
+        region, base = ("VRAM", 32) if bank < 48 else ("ARAM", 48) if bank < 50 else ("LUT", 50)
+        preload.append((region, (bank-base)*65536, data))
+        manifest[name] = dict(bank=bank, size=len(data), sha256=hashlib.sha256(data).hexdigest())
     # Keep game-specific pronunciations local to this disk.
     extra = dict(
         SYSTEM="sIstEm",
@@ -180,22 +171,22 @@ def build():
         for word in extra:
             del voice.words[word]
     (out / "resources.h").write_text(header)
-    shared = (here.parent / "reef/drivers.asm").read_text()
     native.here, native.out = here, out
-    native.drivers = (
-        "\n" + shared[shared.index("asm_stream:") : shared.index("asm_palette:")]
-    )
+    native.drivers = ""
     for path in [here / "driver.asm", root / "sdk/furyspeak/synth.asm"]:
         native.drivers += "\n" + path.read_text()
-    exe = native.compile_game("game.c")
+    exe = native.compile_game("game.c", preload)
     # The hand-written routines borrow R6. Exclude their PCs when sampling
     # the nearest FuryCC frame pointer on each core.
     _, symbols = furyasm.assemble(out / "game.asm")
-    (out / "driver.pc").write_text(str(symbols["ASM_STREAM"]))
+    (out / "driver.pc").write_text(str(symbols["ASM_POLL"]))
     (out / "BOOT.EXE").write_bytes(exe)
-    image = disk.build(exe, [], set(), raw)
-    actual = disk.catalog(image)
-    assert all(actual[n].start == cat[n].start for n in assets)
+    image = disk.build(exe, [], set(), [])
+    segments = boot.inspect_exe(exe)["segments"][-len(preload):]
+    for item, segment, (_, _, data) in zip(manifest.values(), segments, preload):
+        offset = segment["file_offset"]
+        item["boot_offset"] = offset
+        assert exe[offset:offset+len(data)] == data
     path = out.parent / "HostileSystem.f32"
     path.write_bytes(image)
     path.with_suffix(".f32.sha256").write_text(

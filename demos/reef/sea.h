@@ -71,6 +71,10 @@ void fire(void) {
 int exposed(void) {
     if (!ai || ai == 5 || hp <= 0 || haven(bx, by))
         return 0;
+    if (level == 9)
+        return ai == 2 || ai == 4;
+    if (level == 7 && ai == 3)
+        return 0;
     if (level == 5)
         return ai == 4;
     if (level == 4)
@@ -232,12 +236,18 @@ void enemy(void) {
             }
         }
     } else if (ai == 2) {
+        if (level == 8 && t <= 36 && !(t & 3)) {
+            G(TX) = px - cs(G(DIR)*4)/3;
+            G(TY) = py - sn(G(DIR)*4)/3;
+        }
         if (level == 3 && t == 29) {
             G(TX) = px;
             G(TY) = py;
             sfx = 2;
         }
-        if (t >= (level == 1 ? 74 : level == 2 ? 43 : level == 3 ? 68 : 65 - fast * 21)) {
+        int lead = level == 1 ? 74 : level == 2 ? 43 : level == 3 ? 68 :
+                   level == 6 ? 40 : level == 7 ? 54 : level == 8 ? 70 : 65 - fast * 21;
+        if (t >= lead) {
             ai = 3;
             G(COUNT) = 0;
             sfx = 1;
@@ -248,16 +258,21 @@ void enemy(void) {
             }
         }
     } else if (ai == 3) {
-        if (level < 4) {
-            moveEnemy(G(TX), G(TY), level + 3);
+        if (level < 4 || (level >= 6 && level <= 8)) {
+            moveEnemy(G(TX), G(TY), level == 6 ? 9 : level == 7 ? 5 : level == 8 ? 7 : level + 3);
             if (n < 36)
                 blow = 1;
         } else if (level == 4) {
             if (n < 59)
                 blow = 1;
         } else {
-            wx = G(TX) + (t - 22) * (G(TURN) & 1 ? 5 : -5);
-            wy = G(TY);
+            if (level == 9 && (G(TURN) & 1)) {
+                wx = G(TX);
+                wy = G(TY) + (t - 22) * 6;
+            } else {
+                wx = G(TX) + (t - 22) * (G(TURN) & 1 ? 5 : -5);
+                wy = G(TY);
+            }
             if (dist(px - wx, py - wy) < 46 || n < 43)
                 blow = 1;
         }
@@ -266,9 +281,9 @@ void enemy(void) {
             G(COUNT) = 0;
         }
     } else {
-        if (level < 4 && n < 172)
+        if ((level < 4 || level == 6 || level == 8) && n < 172)
             moveEnemy(2 * bx - px, 2 * by - py, 2);
-        if (t > (level == 5 ? 180 - fast * 42 : level == 1 ? 116 : 76)) {
+        if (t > (level == 5 ? 180 - fast * 42 : level == 1 ? 116 : level == 6 ? 132 : level == 7 ? 42 : 76)) {
             ai = 1;
             G(COUNT) = 0;
         }
@@ -360,6 +375,15 @@ void play(void) {
     if (ending)
         return;
     if (mode == SEA) {
+        if (key == 77) {
+            chartPage = 1 + 4 * page;
+            int sector = PACK_START + 772 + 9 * 1284 + (level - 1) * 500;
+            if (!validmedia() || asm_stream(sector, 500, 0, 32 + chartPage) || !validmedia())
+                go(ERROR);
+            else
+                go(CHART);
+            return;
+        }
         if (key == 9) {
             inventory(-1);
             return;
@@ -401,6 +425,16 @@ void play(void) {
     for (int i = 0; i < meta[261]; i++)
         if (g[SPOTS + i])
             g[SPOTS + i]--;
+    if (level == 7 && mode == SEA) {
+        for (int i = 0; i < 3; i++) {
+            int j = 400 + 3 * (3 + i * 5);
+            if (!(G(SALVAGE) & (1 << i)) && dist(px - meta[j], py - meta[j+1]) < 34) {
+                G(SALVAGE) |= 1 << i;
+                G(CASH) = clamp(G(CASH) + 60, 0, 30000);
+                cue = 3;
+            }
+        }
+    }
     locate();
     if (port)
         G(GRACE) = 105;
@@ -418,7 +452,8 @@ void resolve(void) {
         hp = clamp(hp - strike, 0, 30);
         flash = 9;
         if (!hp) {
-            G(POINTS) = clamp(G(POINTS) + level * 500, 0, 30000);
+            int reward = chapter(level) * 500;
+            G(POINTS) = clamp(G(POINTS), 0, 30000 - reward) + reward;
             ending = level == 5 ? 210 : 90;
             cue = 10;
             shot = 0;

@@ -250,17 +250,28 @@ void panel(void) {
         label(4, 43, "MUSIC IN CLOVERTRACKER", 0);
         label(4, 53, "FM-16    2026   /   BACK", 2);
     } else if (mode == PAUSED) {
+        // Leave the top strip free for DIRECTOR during a paused line.
+        hud(5, 191, sector(level), 2);
+        hud(70, 191, zone(tile), 0);
+        for (int i = 0; i <= lastRoom; i++) {
+            int t = routes[level * 12 + i];
+            if (level && layout[i] == 2)
+                t = alternate[t];
+            int a = actions[t], u = 141 + i * 11;
+            hud(u, 191, a == NODE ? "N" : a == DATA ? "D" : a == LINK ? "L"
+                      : a == BOSS ? "W" : a == EXIT ? "E" : "-",
+                a == NODE && (visitedNodes & (1 << i)) ? 3 : i == room ? 1 : 0);
+            if (i == room)
+                rect(u - 2, 189, 10, 2, 44);
+        }
         label(3, 5, "PAUSED   /   ESC RESUME", 1);
         label(3, 17, "A D MOVE   W S CLIMB", 0);
         label(3, 28, "SPACE JUMP   LEFT CLICK FIRE", 0);
         label(3, 39, "RIGHT CLICK DASH   E USE", 0);
         label(3, 51, "R RETRY    Q TITLE", 2);
-        hud(6, 191, sector(level), 2);
-        hud(100, 191, zone(tile), 0);
-        hud(215, 191, "ROOM", 0);
-        hud(245, 191, number(room + 1), 1);
-        hud(260, 191, "/", 0);
-        hud(268, 191, number(lastRoom + 1), 1);
+        hud(275, 191, number(room + 1), 1);
+        hud(289, 191, "/", 0);
+        hud(297, 191, number(lastRoom + 1), 1);
     } else if (mode == WON && level == 4) {
         label(4, 6, startLevel ? "REACTOR DESTROYED" : "HOSTILE SYSTEM OFFLINE", 1);
         label(4, 18, "SECTORS", 0);
@@ -429,7 +440,7 @@ int draw(void) {
         asm_maps(title ? 0 : tile, cam, (frames >> 1) & 31, scenery);
     rect(0, 0, 320, 12, 1);
     rect(0, 188, 320, 12, 1);
-    rect(0, 12, 320, 64, -1);
+    rect(0, 12, 320, 64, -4 - level);
     if (!lowFX)
         rect(absval((frames & 255) - 128) + 52, 12, 96, 64, -2);
     if (finale) {

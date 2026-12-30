@@ -157,7 +157,7 @@ add_custom_command(OUTPUT Sunstone.f32
 add_custom_target(sunstone ALL DEPENDS Sunstone.f32)
 add_test(NAME sunstone COMMAND Python3::Interpreter ${sunstone_dir}/checks.py ${CMAKE_CURRENT_BINARY_DIR})
 set(paint_dir ${CMAKE_CURRENT_SOURCE_DIR}/demos/prismpaint)
-set(paint_assets frames.art scene.map mix.lut paint.pal canvas.inf large.img paint.asm tools.rgb tools.spr sets.pal mixer.bin)
+set(paint_assets frames.art scene.map mix.lut paint.pal canvas.inf large.img paint.asm tools.rgb tools.spr sets.pal mixer.bin brushes.bin)
 add_custom_command(OUTPUT ${paint_assets}
  COMMAND Python3::Interpreter ${paint_dir}/assets.py . demos/tidepool/sea.pal
  DEPENDS tidepool demos/tidepool/sea.pal ${paint_dir}/assets.py ${paint_dir}/toolbar.py firmware/assets.inc VERBATIM)
@@ -168,7 +168,7 @@ foreach(program studio system)
  sdk/furypack.py sdk/furyasm.py sdk/boot.py sdk/outputs.py spec/contract.py VERBATIM)
 endforeach()
 add_custom_command(OUTPUT PrismPaint.f32 COMMAND Python3::Interpreter
- ${CMAKE_CURRENT_SOURCE_DIR}/sdk/disk.py paint.asm PrismPaint.f32
+ ${CMAKE_CURRENT_SOURCE_DIR}/sdk/disk.py paint.asm PrismPaint.f32 --exe-version 2
  --raw CANVAS.IMG=demos/tidepool/sunset.img --raw ART.PAL=paint.pal
  --raw SYSTEM.EXE=system.exe --raw STUDIO.EXE=studio.exe --raw FRAMES.ART=frames.art --raw SCENE.MAP=scene.map --raw MIX.LUT=mix.lut
  --raw CANVAS.INF=canvas.inf --raw LARGE.IMG=large.img

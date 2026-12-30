@@ -11,11 +11,27 @@ void asm_palette(const U *);
 void asm_clear(void *, int, int);
 int asm_sin(int);
 void asm_begin(int);
+void asm_retarget(int);
 void asm_rect(int, int, int, int);
+void asm_weather(int, int, int, int);
 void asm_window(int, int, int, int);
 void asm_model(int, int, int, int);
+void asm_view(int, int);
+void asm_solid(int, int, int, int);
 void asm_type(int, const char *, int);
-int asm_present(void);
+void asm_scene_rect(int, int, int, int);
+void asm_scene_window(int, int, int, int);
+void asm_hud(int);
+int asm_submit(void);
+int asm_flip(int);
+int pendingPage;
+int finish_gpu(void) {
+    if (!pendingPage)
+        return 0;
+    int error = asm_flip(pendingPage);
+    pendingPage = 0;
+    return error;
+}
 #define box(x, y, w, h, c) asm_rect((y) * 320u + (x), w, h, c)
 #define txt(x, y, s, c) asm_type((y) * 320u + (x), s, c)
 enum { TITLE, START, PLAY, LOG, BAY, REPAIR, MAP, HELP, PAUSE, DEAD, END, CREDITS, CHOICE };
@@ -42,11 +58,17 @@ enum {
     BLAST // Five consecutive models, four simulation ticks apiece.
 };
 B data[2048], held[512];
+// Unpack world centers and ridge elevations once per verified sector.
+// Keep model IDs live for gates, mines, radar and destructible feeds.
+int siteX[90], siteZ[90], siteHeight[90];
+// North-up map samples in quarter-world units. A retry starts a new track.
+B trailX[32], trailZ[32];
+int trailHead, trailCount;
 int mode, level, step, logs, hull, ammo, route, endings, age, clock30, speed, px, pz, x, z, sn, cs;
 int key, buttons, click, ax, ay, mx, my, back, readlog, sweep, flash, reload, service, notice;
 int target, tx, tz, range, side, along, home, locked, radio, signal, calltime, playing, spoken,
     mute;
-int blast[6], boom;
+int blast[6], boom, impactX, impactZ;
 int ex[6], ez[6], hp[6], cool[6], bx[7], bz[7], vx[7], vz[7], life[7], alt[7], rise[7];
 int sx[100], sz[100], model[100], n, fail, page, slot, generation, savebuf[32], checkpoint[32];
 int poweroff, action, choice, damage, supplied, alert, tracking, media, subtitles, volume,
@@ -143,6 +165,7 @@ void save(void) {
     savebuf[15] = alert;
     commit();
 }
+int revs, echoTime, echoPan, reportTime;
 void motor(void) {
     subtitles = 1;
     volume = radioVolume = fxVolume = 4;
@@ -159,12 +182,17 @@ void motor(void) {
         W(X_DATA, 0);
         W(X_DATA, 0);
     }
-    W(V0_FREQ_A, 640);
-    W(V0_FREQ_B, 656);
-    W(V0_MIX, 110);
-    W(V0_FILTER, 26);
-    W(V1_FILTER, 110);
-    W(V1_FREQ_A, 950);
+    // Pulse fundamental and a slightly detuned triangle at twice the RPM.
+    W(V0_WAVES, 0x13);
+    W(V0_MIX, 105);
+    W(V0_SUSTAIN, 1320);
+    W(X_INDEX, 13);
+    W(X_DATA, 1); // triangle modulating pitch by about one percent
+    W(X_DATA, 1);
+    W(X_DATA, 550);
+    W(X_DATA, 6);
+    W(V1_WAVES, 4); // broadband noise plus a faint sine in the gale
+    W(V1_SUSTAIN, 1580);
     // Clover oscillator gains do not affect PCM. A 0.01 Hz triangle
     // starts at its negative peak on note-on. Modulate its depth to
     // attenuate the running clip without seeking or retriggering it.
@@ -189,6 +217,7 @@ void detonate(int i) {
     blast[i] = 20;
     boom = 14;
     // Let the transient cut through the gun report, then roll off the high end.
+    W(V3_PAN, 128);
     gain(3, 63 * fxVolume);
     W(V3_WAVES, 4);
     W(V3_FREQ_A, 950);
@@ -201,6 +230,8 @@ void detonate(int i) {
 void effect(int tone) {
     if (boom)
         return;
+    reportTime = 4;
+    W(V3_PAN, 128);
     W(V3_ATTACK, 40);
     W(V3_DECAY, 1400);
     W(V3_FILTER, 58);
@@ -266,10 +297,30 @@ void listen(void) {
     }
 }
 void sound(void) {
-    int power = mode == PLAY ? 44 : mode == START ? age : mode == REPAIR ? 65 : 0;
-    W(V0_FREQ_A, 440 + power * 5 + absval(speed) * 22);
-    gain(0, power * fxVolume / 4);
-    gain(1, mode == PLAY && signal ? (260 - signal) * radioVolume / 20 : fxVolume);
+    int running = mode == PLAY;
+    int receiving = running && radio && playing == radio && spoken && radioVolume && lba[radio + 3];
+    int power = running ? 20 + revs / 2 : mode == START ? age / 2 : mode == REPAIR ? 24 : 0;
+    int pitch = 840 + revs * 43;
+    W(V0_FREQ_A, pitch);
+    W(V0_FREQ_B, pitch * 2 + 47);
+    W(V0_FILTER, 24 + revs * 2);
+    gain(0, (receiving ? power * 2 / 3 : power) * fxVolume);
+
+    // Two slow gust cycles. Rain opens the filter in short irregular bursts.
+    int gust = (128 + asm_sin(clock30 * 317u) + asm_sin(clock30 * 719u)) >> 4;
+    int rain = level == 3, snow = level == 5;
+    U drops = (clock30 * 40503u) ^ (clock30 * 253u);
+    int splash = rain && (drops & 8) ? (drops >> 12) : 0;
+    int air = rain ? 22 + splash : (snow ? 30 : 14) + gust + revs / 4;
+    int hiss = signal && radioVolume ? (260 - signal) * radioVolume / 24 : 0;
+    int wind = running ? air * fxVolume : 0;
+    if (receiving)
+        wind /= 2;
+    W(V1_FILTER, wind ? (rain ? 94 + splash * 7 : 14 + gust) + hiss : 78);
+    W(V1_MIX, snow && wind ? 14 : 0);
+    W(V1_FREQ_B, 4800 + gust * 70);
+    W(V1_PAN, wind ? 104 + gust * 3 : 128);
+    gain(1, running ? wind + hiss : 0);
     W(X_INDEX, 528);
     W(X_DATA, 255 - (mode == PLAY && radio == playing && spoken && !(signal < 100 && (clock30 & 8))
                          ? signal * radioVolume / 4
@@ -297,8 +348,17 @@ void locate(void) {
 }
 // Validate the exact record layout before interpreting its counts or labels.
 int loadsector(void) {
-    return GET(MEDIA_GEN) != media || asm_stream(lba[28 + level], 4, (int)data, 16) ||
-           (U)asm_crc((int *)data, 1024) != sector_crc[level];
+    // Finish reads of the outgoing skyline before replacing bank 6.
+    if (finish_gpu() || GET(MEDIA_GEN) != media || asm_stream(horizon[level], 128, 0, 38) ||
+        asm_stream(lba[28 + level], 4, (int)data, 16) ||
+        (U)asm_crc((int *)data, 1024) != sector_crc[level] || data[6] > 90)
+        return 1;
+    for (int i = 0; i < data[6]; i++) {
+        siteX[i] = center(data[1088 + i * 3]);
+        siteZ[i] = center(data[1089 + i * 3]);
+        siteHeight[i] = elevation(siteZ[i]);
+    }
+    return 0;
 }
 void enter(int restore) {
     if (restore) {
@@ -318,8 +378,10 @@ void enter(int restore) {
     alert = restore ? checkpoint[15] : 0;
     if (level == 7 && step == 1)
         alert = 0;
+    revs = echoTime = reportTime = 0;
     tracking = damage = supplied = boom = 0;
     asm_clear(blast, 6, 0);
+    trailHead = trailCount = 0;
     px = 3200;
     pz = 640;
     x = 200;
@@ -405,6 +467,37 @@ int dormant(int i) {
         return !alert;
     return 0;
 }
+// Sweep returns share the gun channel. Never interrupt a report or blast.
+void ping(int pan, int returning) {
+    if (boom || reportTime)
+        return;
+    W(V3_PAN, pan);
+    W(V3_WAVES, 0);
+    W(V3_FREQ_A, returning ? 14080 : 18400);
+    W(V3_ATTACK, 65);
+    W(V3_DECAY, returning ? 3300 : 5200);
+    W(V3_FILTER, 190);
+    W(V3_DRIVE, 0);
+    gain(3, (returning ? 18 : 26) * fxVolume);
+    W(V3_GATE, 1);
+}
+void scan(void) {
+    echoTime = 0;
+    sweep = 180;
+    ping(128, 0);
+    int nearest = 400;
+    for (int i = 0; i < data[5]; i++) {
+        if (!hp[i] || dormant(i))
+            continue;
+        int a = ex[i] - x, b = ez[i] - z;
+        int u = right(a, b), d = front(a, b), rangeTo = dist(a, b);
+        if (absval(u) < 168 && absval(d) < 160 && rangeTo < nearest) {
+            nearest = rangeTo;
+            echoTime = 8 + nearest / 8;
+            echoPan = 128 + u / 2;
+        }
+    }
+}
 void combat(void) {
     if (level == 1 && dist(x - 296, z - 232) < 115)
         alert = 1;
@@ -473,6 +566,8 @@ void combat(void) {
         if (i) {
             if (home > 32 && dist(a - x, b - z) < 9) {
                 life[i] = 0;
+                impactX = -vx[i];
+                impactZ = -vz[i];
                 hurt(level == 6 && i == 3 ? 20 : 12);
             }
         } else
@@ -507,18 +602,32 @@ void drive(void) {
     if (!tile(x, b >> 4))
         pz = b;
     z = pz >> 4;
+    int last = (trailHead + 31) & 31;
+    if (!trailCount || dist(x/4 - trailX[last], z/4 - trailZ[last]) >= 3) {
+        trailX[trailHead] = x/4;
+        trailZ[trailHead] = z/4;
+        trailHead = (trailHead + 1) & 31;
+        if (trailCount < 32)
+            trailCount++;
+    }
     ax = clamp(ax + (held['K'] - held['J']) * 4, 12, 307);
     ay = clamp(ay + (held['U'] - held['I']) * 3, 12, 137);
     locate();
 }
 void tick(void) {
     // Clover envelopes keep running when the cockpit is paused.
+    if (reportTime)
+        reportTime--;
     if (boom) {
         boom--;
         W(V3_FILTER, 26 + boom * boom);
     }
     if (age < 30000)
         age++;
+    int load = mode == START ? age / 3 : mode == REPAIR ? 10 : mode == PLAY ? absval(speed) : 0;
+    if (mode == PLAY && (held['A'] || held['D'] || held[335] || held[336]))
+        load += 4;
+    revs += clamp(load - revs, -1, 2);
     if (mode == START) {
         if (age == 44) {
             mode = PLAY;
@@ -548,6 +657,8 @@ void tick(void) {
         flash--;
     if (sweep)
         sweep--;
+    if (echoTime && !--echoTime)
+        ping(echoPan, 1);
     if (spoken)
         spoken--;
     if (notice)
@@ -563,6 +674,7 @@ void tick(void) {
         supplied = 40;
     }
     if (ground == MINE + 1 && !damage) {
+        impactX = impactZ = 0;
         hurt(12);
         damage = 50;
     }
@@ -585,6 +697,31 @@ void tick(void) {
             effect(route == 1 ? 9900 : 2000);
         }
     }
+}
+// Newly recovered field records print once. Archive browsing is immediate.
+char printLine[RECORD_BYTES];
+int printing, printed, strike;
+void printRecord(void) {
+    if (!printing || boom)
+        return;
+    const char *message = record(readlog);
+    int c = message[printed];
+    printLine[printed++] = c;
+    printLine[printed] = 0;
+    strike = c > 32;
+    if (!message[printed])
+        printing = 0;
+}
+void keyClick(void) {
+    // A short filtered noise burst fits between two 60 Hz page flips.
+    W(V3_PAN, 128);
+    W(V3_WAVES, 4);
+    W(V3_FILTER, 135);
+    W(V3_DRIVE, 0);
+    W(V3_ATTACK, 5);
+    W(V3_DECAY, 128);
+    gain(3, 24 * fxVolume);
+    W(V3_GATE, 1);
 }
 void control(void) {
     int ok = key == 13 || key == 32;
@@ -619,10 +756,8 @@ void control(void) {
             mode = LOG;
             readlog = logs;
         }
-        if (key == 'R' && !sweep) {
-            sweep = 180;
-            effect(6600);
-        }
+        if (key == 'R' && !sweep)
+            scan();
         if (key == 'E' || (click & 2)) {
             if (home < 26) {
                 mode = BAY;
@@ -640,10 +775,14 @@ void control(void) {
                     logs = action;
                     readlog = logs;
                     mode = LOG;
+                    printed = 0;
+                    printLine[0] = 0;
+                    printing = 1;
                 }
                 step++;
                 speed = 0;
-                effect(9000);
+                if (mode != LOG)
+                    effect(9000);
                 locate();
                 if (logs == 15 && !route)
                     save();
@@ -676,12 +815,18 @@ void control(void) {
             locate();
         }
     } else if (mode == LOG) {
-        if (key == 'A' && readlog > 1)
+        if (key == 32 && printing) {
+            printing = 0;
+        } else if (key == 'A' && readlog > 1) {
+            printing = 0;
             readlog--;
-        if (key == 'D' && readlog < logs)
+        } else if (key == 'D' && readlog < logs) {
+            printing = 0;
             readlog++;
-        if (key == 27 || key == 'L' || ok)
+        } else if (key == 27 || key == 'L' || ok) {
+            printing = 0;
             mode = back;
+        }
     } else if (mode == HELP) {
         if (key == 'M')
             mute = !mute;
@@ -729,12 +874,6 @@ int fm_main(void) {
     W(CURSOR, 0);
     W(STRIDE, 0);
     W(MODE, 1);
-    for (int i = 0; i < 4; i++) {
-        if (asm_stream(lba[i], i < 2 ? 94 : 128, 0, i == 2 ? 50 : i == 3 ? 37 : 35 + i))
-            return 21;
-    }
-    if (asm_stream(SKY, 128, 0, 38))
-        return 24;
     asm_palette(palette);
     media = GET(MEDIA_GEN);
     journal();
@@ -758,20 +897,36 @@ int fm_main(void) {
         control();
         if (fail)
             return fail;
+        // With no input action or simulation step, only the HUD can
+        // change (e.g. mouse aim). The last scene is still in near RAM.
+        int reuse = frames && !key && !click;
         U now = GET(SAMPLES);
         while ((U)(now - last) >= 735) {
+            if (mode == PLAY)
+                reuse = 0;
             tick();
             if (fail)
                 return fail;
             last += 735;
         }
         page = 1 + (frames & 1);
-        fm_send(page);
+        if (!reuse)
+            camera();
+        fm_send(reuse ? page + 2 : page);
         sound();
+        asm_hud(page);
+        hud();
+        fail = finish_gpu();
         if (fm_recv() != page)
             return 23;
-        hud();
-        fail = asm_present();
+        if (fail)
+            return fail;
+        fail = asm_submit();
+        if (strike) {
+            keyClick();
+            strike = 0;
+        }
+        pendingPage = page;
         frames++;
     }
     return fail;
