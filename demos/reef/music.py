@@ -32,14 +32,18 @@ def score(l, kind):
         [0, 2, 4, 5, 4, 1, 2, 0],
         [4, 3, 1, 0, 6, 5, 2, 1],
         [0, 1, 4, 3, 0, 6, 2, 1],
+        [2, 6, 9, 8, 4, 7, 6, 2],
+        [0, 3, 2, 5, 1, 0, 4, 2],
+        [5, 7, 4, 6, 2, 3, 1, 0],
+        [7, 3, 6, 1, 5, 2, 4, 0],
     ]
-    scale = [0, 2, 4, 5, 7, 9, 11] if l < 3 and kind != 1 else [0, 1 if l == 5 else 2, 3, 5, 7, 8, 10]
-    tonic = [62, 60, 65, 57, 55, 53][l]
+    scale = [0, 2, 4, 5, 7, 9, 11] if l in (0,1,2,6) and kind != 1 else [0, 1 if l == 5 else 2, 3, 5, 7, 8, 10]
+    tonic = [62, 60, 65, 57, 55, 53, 64, 58, 61, 51][l]
 
     def pitch(i):
         return round(7040 * 2 ** ((tonic + scale[i % 7] + 12 * (i // 7) - 69) / 12))
 
-    beat = 661500 / [106, 109, 122, 103, 92, 84][l]
+    beat = 661500 / [106, 109, 122, 103, 92, 84, 126, 98, 117, 79][l]
     if kind == 1:
         beat = 661500 / (136 + l * 4)
     if kind == 2:
@@ -61,7 +65,7 @@ def score(l, kind):
             if i in ([0, 2, 4, 5, 6] if bar % 2 else [0, 1, 3, 4, 6, 7]):
                 n = riffs[l][(i + 2 * (bar // 4) + kind) % 8] + root
                 if kind == 1:
-                    n = [0, 1, 4, 0, 7, 4, 1, 3][i] + root
+                    n = ([0, 1, 4, 0, 7, 4, 1, 3] if l <= 5 else riffs[l][::-1])[i] + root
                 if kind >= 3:
                     n = ([0, 2, 4, 7, 9, 11, 9, 7] if kind == 3 else [4, 3, 2, 1, 0, -1, -2, -3])[i]
                 note(t, 0, pitch(n), 0.76 if i != 4 else 0.94)
@@ -89,9 +93,9 @@ def bank(l, m, out):
         "WATER",
         "BRACE",
         "TAKE_THAT",
-        ["SHARK", "SHARK", "SHARK", "ALL_HANDS", "DOWN_THERE", "KRAKEN"][l],
-        ["LAUGH", "LAUGH", "GASP", "GROAN", "BLOWS", "ARGH"][l],
-        ["PORT", "PORT", "DEAD_AHEAD", "GRUNT", "PORT", "ALL_HANDS"][l],
+        ["SHARK", "SHARK", "SHARK", "ALL_HANDS", "DOWN_THERE", "KRAKEN", "SHARK", "SHARK", "BRACE", "DOWN_THERE"][l],
+        ["LAUGH", "LAUGH", "GASP", "GROAN", "BLOWS", "ARGH", "LAUGH", "GROAN", "BLOWS", "GASP"][l],
+        ["PORT", "PORT", "DEAD_AHEAD", "GRUNT", "PORT", "ALL_HANDS", "PORT", "GRUNT", "ALL_HANDS", "DEAD_AHEAD"][l],
     ]
     info = {}
     for i, n in enumerate(names):

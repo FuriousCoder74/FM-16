@@ -32,6 +32,10 @@ def palette(l):
         ("303860", "957386", "ffd492", "7e5153", "7a4439"),
         ("101e43", "24607b", "6dceb5", "665971", "225557"),
         ("151133", "393680", "7d88ee", "585078", "303569"),
+        ("08608a", "28d6ba", "dffff6", "ffdc99", "47a45d"),
+        ("153d55", "368284", "afdacf", "c18453", "876643"),
+        ("142d58", "49719d", "c3dfea", "81909a", "34635c"),
+        ("170c38", "56328d", "6effd9", "967bc7", "296580"),
     ][max(0, l - 1)]
     p = list(
         map(
@@ -259,6 +263,40 @@ def island(l, k):
                 line(d, (x + 11 * sin(i / 8), y - i, x + 11 * sin(i / 8) + 4, y - i), 10, 3)
             oval(d, x, y - 65, 23, 6, 11)
             oval(d, x, y - 66, 20, 3, 9)
+        elif l == 6:
+            # Sailcloth windmill on the trading quay.
+            for u in (-48, 48):
+                hut(d, x+u, y)
+            poly(d, [(x-19,y), (x-9,y-55), (x+9,y-55), (x+19,y)], 8)
+            poly(d, [(x-16,y-52), (x,y-70), (x+16,y-52)], 11)
+            for j in range(4):
+                a = j*pi/2 + 0.4
+                poly(d, [(x, y-44), (x+41*cos(a), y-44+41*sin(a)),
+                         (x+38*cos(a+.24), y-44+38*sin(a+.24))], 7)
+            oval(d,x,y-44,4,4,1)
+        elif l == 7:
+            for u in (-46, 46):
+                d.rectangle((x+u-12,y-44,x+u+12,y), 66)
+                for j in range(4):
+                    line(d,(x+u-12,y-j*12,x+u+12,y-j*12),70,2)
+            for j in range(2):
+                line(d,(x-46,y-42+j*8,x+46,y-72+j*8),10,3)
+            line(d,(x+18,y-60,x+18,y-21),1,2)
+            d.rectangle((x+7,y-21,x+29,y-5),68,outline=9)
+        elif l == 8:
+            for u in (-48,0,48):
+                line(d,(x+u,y,x+u,y-69),2,5)
+                for j in range(3):
+                    v = y-26-j*16
+                    line(d,(x+u-16,v,x+u+16,v),5,3)
+                    oval(d,x+u,v,5,4,9)
+                oval(d,x+u,y-71,4,4,7)
+        elif l == 9:
+            for j in range(-2,3):
+                u, v = x+j*27, y-80+abs(j)*17
+                d.rectangle((u-9,v,u+9,y), 2, outline=5)
+                poly(d, [(u-9,v),(u,v-13),(u+9,v),(u,v+15)],15)
+                line(d,(u,v+20,u,y-5), 106, 3)
         elif l >= 4:
             for u in range(x - 60, x + 63, 29):
                 v = y + ri(-14, 16)
@@ -271,7 +309,7 @@ def island(l, k):
         else:
             for u in range(-42, 43, 34):
                 hut(d, x + u, y + 8)
-    if k < 3 and l < 4:
+    if k < 3 and (l < 4 or l == 6):
         for a in [-0.7, 0.64, -0.5, 0.43] if k != 2 else [-0.4, 0.24]:
             palm(d, x + int(rx * a), y + ri(-8, 14), ri(33, 54), ri(-15, 15))
     else:
@@ -286,7 +324,7 @@ def island(l, k):
             v = y + ri(-ry, ry)
             for n in range(4):
                 line(d, (u, v, u + ri(-6, 6), v - ri(3, 13)), ri(96, 103), 3)
-    if k == 2 and l >= 4:
+    if k == 2 and l in (4, 5, 7, 8):
         # Broken schooner with a listing mast.
         poly(d, [(x - 39, y - 8), (x + 41, y - 17), (x + 25, y + 6), (x - 21, y + 11)], 64)
         for j in range(3):
@@ -346,6 +384,22 @@ routes = [
 ]
 
 
+# IDs 1..5 keep their original maps and checkpoint meanings.
+routes.extend([
+    (112, 72, [(17,14),(93,53)], [(56,36)], [(34,56),(79,16),(96,26)],
+     [(13,40),(42,17),(67,58),(28,31),(83,39),(53,9)]),
+    (132, 84, [(17,14),(114,65)], [(60,21),(81,62)],
+     [(42,38),(56,50),(73,34),(92,44),(108,19),(28,65)],
+     [(15,41),(35,22),(46,67),(62,65),(82,15),(100,57),(118,35)]),
+    (140, 88, [(17,14),(68,70),(121,17)], [(70,21),(117,64)],
+     [(42,45),(87,40),(24,66),(105,31)],
+     [(11,40),(49,16),(52,62),(62,47),(89,67),(105,53),(128,41)]),
+    (160, 100, [(17,14),(141,78)], [(80,50),(126,23)],
+     [(36,74),(53,32),(100,78),(122,56)],
+     [(15,52),(46,55),(72,17),(67,81),(99,29),(97,55),(140,41),(54,87)]),
+])
+
+
 def world(l, m):
     w, h, *groups = routes[l - 1]
     m[256:264] = [
@@ -353,11 +407,13 @@ def world(l, m):
         h,
         len(groups[0]),
         sum(map(len, groups)),
-        [6, 9, 12, 15, 20][l - 1],
+        [6, 9, 12, 15, 20, 10, 13, 14, 16][l - 1],
         0,
         100 + l * 4,
         125 + l * 6,
     ]
+    if len(groups[0]) == 3:
+        m[264] = 190
     tiles = {}
 
     def tile(data):
@@ -428,7 +484,7 @@ def world(l, m):
     ]
     m[261] = len(spots)
     for j, (x, y) in enumerate(spots):
-        m[400 + 3 * j : 403 + 3 * j] = [x, y, min(15, (l - 1) * 2 + (j * 5 + 4) % 8)]
+        m[400 + 3 * j : 403 + 3 * j] = [x, y, ([0, 2, 4, 6, 8, 3, 5, 6, 8][l - 1] + (j * 5 + 4) % 8)]
     data = b"".join(words(i, 0) for i in cells) + b"".join(tiles)
     assert len(data) <= 196608, len(data)
     from lanes import lanes
@@ -487,7 +543,7 @@ def craft(l, i):
             for u in range(13, 55, 7):
                 line(d, (u, 51, u + 3, 59, u + 7, 52), 106, 4)
         else:
-            col = [0, 80, 88, 88, 112][l]
+            col = [0, 80, 88, 88, 112, 0, 96, 64, 112, 104][l]
             shape([(-16, 0), (-31, -12), (-27, 0), (-30, 12)], 0, col + 2)
             shape([(3, 0), (-11, -23), (12, -5), (12, 5), (-11, 23)], 1, col + 3)
             for j in range(8):
@@ -505,6 +561,19 @@ def craft(l, i):
                 )
             if l == 2:
                 shape([(17, -18), (24, -18), (24, 18), (17, 18)], 6, 92)
+            if l == 6:
+                shape([(-21,0),(-13,-14),(23,0),(-13,14)], 8, 7)
+            if l == 7:
+                for u in (-12,-4,4,12):
+                    shape([(u,-9),(u+6,-6),(u+6,6),(u,9)], 9, 69)
+            if l == 8:
+                for side in (-1,1):
+                    shape([(-24,side*6),(-14,side*19),(5,side*8)], 7, 15)
+            if l == 9:
+                shape([(-21,0),(-5,-29),(18,0),(-5,29)], 7, 107)
+                for side in (-1,1):
+                    line(d, (*pt(-5,side*27,7), *pt(18,0,7)), 15, 2)
+                oval(d,*pt(12,0,10),5,4,9)
             if l == 4:
                 for s in [-1, 1]:
                     poly(d, [pt(8, s * 6, 6), pt(-16, s * 15, 24), pt(1, s * 10, 5)], 15)
@@ -545,6 +614,24 @@ def craft(l, i):
         for j in range(44):
             t = ri(0, 62)
             line(d, (t, ri(15, 47), t + ri(1, 6), ri(26, 36)), R.choice([7, 38, 252]))
+    elif i in (30, 31) and l == 6:
+        # A pair of porpoises cresting and sounding in the wind channel.
+        y = 32 if i == 30 else 41
+        d.arc((6,39,56,46), 0, 180, 7, 2)
+        poly(d, [(10,y+5),(20,y-4),(21,y-13),(28,y-7),(37,y-6),
+                 (49,y+1),(54,y+1),(50,y+4),(36,y+2),(14,y+9)], 2)
+        poly(d, [(14,y+5),(29,y-5),(42,y-3),(50,y+2),(29,y)], 84)
+        oval(d,42,y-1,1,1,7)
+    elif i in (30, 31) and l == 7:
+        oval(d,32,43,19,4,19)
+        d.rectangle((20,22,44,42),68,outline=1)
+        for x in (21,39):
+            d.rectangle((x,23,x+4,41),9)
+        line(d,(20,29,44,29),1,2)
+        d.rectangle((29,28,34,34),7)
+        if i == 30:
+            line(d,(39,11,39,23),7)
+            line(d,(33,17,45,17),7)
     elif i in (30, 31):
         for j in range(1, 57):
             u = 32 + int(13 * sin(j / 11 + i))
@@ -684,7 +771,7 @@ def title():
 def generate(out):
     backdrop = title()
     (out / "COMMON.PAK").write_bytes(common(backdrop))
-    for l in range(6):
+    for l in range(len(routes) + 1):
         p = palette(l)
         m = [0] * 1024
         m[:256] = list(map(color, p))
@@ -706,7 +793,9 @@ def generate(out):
             for s, (r, g, b) in enumerate(p):
                 tone = 0 if r + g + b < 270 else 3 if r > g * 1.45 else 1 if b > r else 2
                 lut += bytes(184 + 16 * tone + d - 16 if s and 16 <= d < 32 else d for d in range(256))
-            data += lut + fleet(l) + world(l, m)
+            terrain = world(l, m)
+            data += lut + fleet(l) + terrain
+            (out / f"C{l}.MAP").write_bytes(chart(m, terrain))
         else:
             data += backdrop.tobytes().ljust(262144, b"\0")
         name = f"L{l}.PAK" if l else "TITLE.PAK"
@@ -722,3 +811,26 @@ def generate(out):
         assert len(m) == 1024
         (out / name).write_bytes(words(*m) + data)
         print(name, len(data) + 2048)
+
+
+def chart(m, terrain):
+    """Trace the actual tile art, including piers and shallows, at chart scale."""
+    w, h = m[256:258]
+    cells = np.frombuffer(terrain, "<u2", w * h * 2)[::2].reshape(h, w)
+    tiles = np.frombuffer(terrain, "u1", (int(cells.max()) + 1) * 256, 4 * w * h)
+    sea = tiles.reshape(-1, 16, 16)[cells].transpose(0, 2, 1, 3).reshape(h * 16, w * 16)
+    sea[sea == 0] = 19
+    im, d = canvas(640, 400)
+    d.rectangle((0, 0, 639, 399), 1)
+    im.paste(Image.fromarray(sea).resize((576, 352), Image.Resampling.NEAREST), (32, 24))
+    d.rectangle((30, 22, 609, 377), outline=9)
+    for x in range(32, 609, 32):
+        for y in range(24, 377, 32):
+            d.line((x-2, y, x+2, y), 5)
+            d.line((x, y-2, x, y+2), 5)
+    for i in range(m[258]):
+        x, y = m[280 + i*4:282 + i*4]
+        x, y = 32 + x*36//w, 24 + (y+115)*22//h
+        d.ellipse((x-6, y-6, x+6, y+6), fill=1, outline=9)
+        glyph(d, x-2, y-3, "H", 9)
+    return im.tobytes()

@@ -8,7 +8,7 @@ int transfer(const char *name, int *p, int n, int op) {
 const char *savefile(int s) { return s ? "SAV1.DAT" : "SAV0.DAT"; }
 int check(int *p) {
     return p[0] == 0x5246 && p[1] == 1 && p[2] > 0 && p[2] == p[5] && p[3] == 768 &&
-           p[4] == asm_crc(p + 5, 379) && p[6] >= 1 && p[6] <= 5 && p[8] > 0 && p[8] <= 5;
+           p[4] == asm_crc(p + 5, 379) && p[6] >= 1 && p[6] <= 9 && p[8] > 0 && p[8] <= 5;
 }
 void copy(int *to, int *from, int n) {
     for (int i = 0; i < n; i++)
@@ -89,7 +89,7 @@ void load(int l) {
     W(SPRITE_COUNT, 0);
     W(RASTER_SLOTS, 0);
     W(CURSOR, 0);
-    int start = l ? 1100 + 1284 * (l - 1) : 328;
+    int start = PACK_START + (l ? 772 + 1284 * (l - 1) : 0);
     if (!validmedia() || asm_stream(start, 4, (int)meta, 16) || asm_crc(meta, 1023) != meta[1023] ||
         meta[270] != 0x5246 || meta[271] != 1 || meta[272] != l ||
         asm_stream(start + 4, 256, 0, 48) || (l && asm_stream(start + 260, 128, 0, 50)) ||
@@ -114,6 +114,7 @@ void load(int l) {
     instruments();
     soundtime = cue = 0;
     W(TILE_COUNT, 0);
+    markedSchool = 0;
     routing = 0;
     camx = camy = 0;
     shot = burst = flash = port = spot = ending = 0;

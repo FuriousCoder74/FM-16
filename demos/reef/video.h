@@ -99,7 +99,7 @@ void display(void) {
         finish();
     }
     W(BACK, 0);
-    W(BACK_H, mode <= NEW || mode == ERROR ? 1 : 1 + 4 * page);
+    W(BACK_H, mode == CHART ? chartPage : mode <= NEW || mode == ERROR ? 1 : 1 + 4 * page);
     W(FLIP, 1);
     fm_wait(128);
     W(SPRITE_COUNT, 0);

@@ -1,4 +1,5 @@
 #include "fm16.h"
+#include "layout.h"
 typedef unsigned U;
 #define W(n, v) fm_write(FM_##n, v)
 #define GET(n) fm_read(FM_##n)
@@ -31,6 +32,7 @@ enum {
     WIN,
     END,
     SINK,
+    CHART,
     ERROR
 };
 enum {
@@ -68,6 +70,7 @@ enum {
     AGE,
     DAMAGE,
     BEARING,
+    SALVAGE,
     SPOTS = 60,
     MINES = 110,
     CARGO = 200
@@ -84,7 +87,7 @@ int g[384], backup[384], meta[1024], scores[16];
 #define by G(BY)
 #define width (meta[256] * 16)
 #define height (meta[257] * 16)
-int routing;
+int routing, chartPage, markedSchool;
 int hover, mode, prev, frame, camx, camy, port, spot, mx, my, buttons, click, up, key, locked;
 int slot, generation, media, notice, selected, muted, quiet, track, cue, sfx, soundtime;
 int held[340], numstr[4], work, ack, steps, blow, strike, flash, burst, ex, ey, shot, sx, sy, dx,
@@ -128,7 +131,19 @@ void panel(int x, int y, int w, int h) {
     box(x, y, w, 1, 9);
     box(x, y + h - 1, w, 1, 3);
 }
+// Map IDs are persistent. Chapter numbers are presentation order.
+int voyage[10] = {0,1,2,6,3,7,8,4,9,5};
+int chapter(int id) {
+    for (int i = 1; i <= 9; i++)
+        if (voyage[i] == id)
+            return i;
+    return 0;
+}
 const char *name(int l) {
+    if (l == 6) return "TRADE WINDS";
+    if (l == 7) return "WRECKWATER";
+    if (l == 8) return "THE RAINLINE";
+    if (l == 9) return "THE DROWNED CROWN";
     if (l == 1)
         return "SUNSPUN LAGOON";
     if (l == 2)
@@ -140,6 +155,10 @@ const char *name(int l) {
     return "THE HOLLOW ATOLL";
 }
 const char *beast(void) {
+    if (level == 6) return "MAKO";
+    if (level == 7) return "IRONJAW";
+    if (level == 8) return "WAKE HUNTER";
+    if (level == 9) return "CROWN RAY";
     if (level == 1)
         return "REEF SHARK";
     if (level == 2)
@@ -201,8 +220,6 @@ int fm_main(void) {
     fm_start_worker();
     W(CURSOR, 0);
     fm_mode(4);
-    if (asm_stream(200, 128, 0, 32))
-        return 1;
     journal();
     scorefile(1);
     load(0);

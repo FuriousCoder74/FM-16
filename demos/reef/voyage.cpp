@@ -60,13 +60,14 @@ int main(int argc, char **argv) {
     m.record = &events;
     m.load(file("furyos.bin"));
     m.mount(file(detour ? "reef/detour.f32" : "Reef.f32"), true);
-    m.run(98000000);
+    m.run(97600000);
     capture("title");
     stats();
     int last = -1, cycle = 0, pressed = 0, oldAI = 0, mode = 0;
-    std::vector<int> times;
+    const std::vector<int> chapters{1, 2, 6, 3, 7, 8, 4, 9, 5};
+    std::vector<int> visited, times;
     int prev = 0, old = 0;
-    for (int j = 0; j < 45000; j++) {
+    for (int j = 0; j < 85000; j++) {
         m.run(400000);
         mode = v("mode");
         if (m.dma[0].error || m.dma[1].error || m.dma[2].error || m.dma[3].error ||
@@ -98,6 +99,7 @@ int main(int argc, char **argv) {
         if (mode == 0 && cycle == 3)
             tap(back || detour ? '2' : '1');
         if (mode == 5 && cycle == 55) {
+            visited.push_back(g(6));
             if (back) {
                 stats();
                 capture("continued");
@@ -162,7 +164,9 @@ int main(int argc, char **argv) {
                 // The hammerhead gives only 43 ticks of warning. Start the
                 // sidestep as soon as it locks, across the charging line.
                 bool evade = g(34) == 2 && g(35) >= (g(6) == 2 ? 0 : g(6) >= 4 ? 8 : 33);
-                bool horizontal = evade && g(6) == 2 && abs(x - g(36)) < abs(y - g(37));
+                bool horizontal = evade && ((g(6) == 9 && (g(38) & 1)) ||
+                    ((g(6) == 2 || g(6) == 6 || g(6) == 7 || g(6) == 8) &&
+                     abs(x - g(36)) < abs(y - g(37))));
                 key(68, horizontal && g(36) < 480);
                 key(65, horizontal && g(36) >= 480);
                 evade = evade && !horizontal;
@@ -195,14 +199,14 @@ int main(int argc, char **argv) {
             stats();
             break;
         }
-        if ((!loss && mode == 14 && cycle > 30) || mode == 15 || (cycle > 300 && mode != 6) ||
+        if ((!loss && mode == 14 && cycle > 30) || mode == 16 || (cycle > 300 && mode != 6) ||
             (mode == 6 && cycle > 9000)) {
             capture("stuck");
             stats();
             return 3;
         }
     }
-    if (loss)
+    if (loss || mode != 0 || visited != chapters || v("generation") != 9)
         return 5;
     std::cout << "Retired " << m.cpu[0].retired << " / " << m.cpu[1].retired << std::endl;
     std::cout << "Over one display frame "

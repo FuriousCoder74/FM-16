@@ -1,4 +1,26 @@
+// Scale in stages to keep products inside a signed Gemini word.
+int chartX(int x) { return 32 + (x / 4) * 36 / (width / 64); }
+int chartY(int y) { return 24 + (y / 4) * 44 / (height / 32); }
 void menu(void) {
+    if (mode == CHART) {
+        if (click & 1) {
+            int best = 22;
+            for (int i = 0; i < meta[261]; i++) {
+                int d = dist(mx - chartX(meta[400 + 3*i]), my - chartY(meta[401 + 3*i]));
+                if (!g[SPOTS + i] && d < best) {
+                    best = d;
+                    markedSchool = i + 1;
+                }
+            }
+        }
+        if (click & 2)
+            markedSchool = 0;
+        if (key == 77 || key == 27 || confirm()) {
+            seaFill();
+            go(SEA);
+        }
+        return;
+    }
     if (mode == ERROR) {
         if (confirm() && validmedia())
             load(0);
@@ -62,8 +84,8 @@ void menu(void) {
         if (key == 27 || key == 83)
             go(SEA);
         else if (confirm() || click) {
-            if (level < 5)
-                start(level + 1);
+            if (level != 5)
+                start(voyage[chapter(level) + 1]);
             else
                 go(END);
         }
@@ -107,6 +129,7 @@ void titleview(void) {
         text(24, 22, "LEFT   HARPOON   RIGHT   BUOY");
         text(24, 24, "ESC   PAUSE OR CANCEL");
         text(24, 26, "ANCHOR POINTS TO NEAREST DOCK");
+        text(24, 28, "M   SEA CHART WHILE SAILING");
         gold(26, 30, muted ? "M   MUSIC OFF" : "M   MUSIC ON");
         gold(26, 33, quiet ? "F   SOUND OFF" : "F   SOUND ON");
         text(30, 37, "ENTER TO RETURN");
@@ -116,7 +139,7 @@ void titleview(void) {
         for (int i = 0; i < 5; i++) {
             number(27, 24 + 3 * i, i + 1);
             text(30, 24 + 3 * i, "STAGE");
-            number(36, 24 + 3 * i, scores[3 + i * 2]);
+            number(36, 24 + 3 * i, chapter(scores[3 + i * 2]));
             number(44, 24 + 3 * i, scores[2 + i * 2]);
         }
         text(31, 39, "ENTER TO RETURN");
@@ -137,14 +160,17 @@ void modal(void) {
     } else if (mode == INTRO) {
         panel(17, 12, 46, 25);
         gold(23, 15, "CHAPTER");
-        number(31, 15, level);
+        number(31, 15, chapter(level));
         gold(35, 15, name(level));
         text(23, 19, "HUNT");
         gold(30, 19, beast());
         text(23, 23, "SAIL TO THE JUMPING FISH");
         text(23, 25, "STOP AND PRESS SPACE TO FISH");
         text(23, 27, "YOUR FIRST CATCH DRAWS A HUNTER");
-        text(23, 29, "AIM WITH MOUSE AND HOLD LEFT");
+        text(23, 29, level == 7 ? "SALVAGE GOLD CHESTS FOR 60 EACH" :
+                     level == 9 ? "SHOOT DURING LOCK OR RECOVERY" :
+                     level == 8 ? "TURN AFTER THE WAKE LOCKS" :
+                     level == 6 ? "SIDESTEP THE RUSH THEN FIRE" : "AIM WITH MOUSE AND HOLD LEFT");
         gold(29, 33, "ENTER TO SET SAIL");
     } else if (mode == PAUSE) {
         panel(24, 12, 32, 22);
@@ -194,7 +220,21 @@ void present(void) {
     ack = fm_recv();
     if (active)
         resolve();
-    if (mode <= NEW)
+    if (mode == CHART) {
+        priority = 0x500;
+        for (int i = 0; i < meta[261]; i++)
+            if (!g[SPOTS + i]) {
+                int x = chartX(meta[400 + 3*i]), y = chartY(meta[401 + 3*i]);
+                sprite(40, x, y);
+                if (markedSchool == i + 1)
+                    sprite(34, x, y);
+            }
+        priority = 0x700;
+        sprite(G(DIR), chartX(px), chartY(py));
+        gold(4, 1, name(level));
+        text(45, 1, "H  HARBOR    GOLD  FISHING BANK");
+        text(4, 48, "LEFT  MARK SCHOOL     RIGHT  CLEAR     M  RETURN TO SEA");
+    } else if (mode <= NEW)
         titleview();
     else if (mode == ERROR)
         gold(21, 24, "DISK ERROR    REMOUNT AND RESTART");
@@ -207,9 +247,10 @@ void present(void) {
             wheel();
     }
     modal();
-    maps(mode > NEW && mode != ERROR);
+    maps(mode > NEW && mode != ERROR && mode != CHART);
     W(PAL, 248);
     for (int j = 0; j < 8; j++)
-        W(COLOR, meta[23 + j + sn(frame / 2 + j * 7) / 32]);
+        W(COLOR, mode == SEA && level == 8 && (age & 255) < 9 ? meta[37] :
+                 meta[23 + j + sn(frame / 2 + j * 7) / 32]);
     display();
 }

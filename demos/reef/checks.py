@@ -24,6 +24,9 @@ image = src.read_bytes()
 budget = json.loads((o / "disk_budget.json").read_text())
 assert hashlib.sha256(image).hexdigest() == budget["sha256"]
 files = disk.catalog(image)
+assert budget["boot"]["version"] == 2
+common = files["BOOT.EXE"].start + next(s["file_offset"] for s in budget["boot"]["segments"]
+                                        if s["region"] == "VRAM")
 from geography import inspect_world
 
 inspect_world(image, budget)
@@ -68,7 +71,7 @@ def crc(words):
 
 
 def readslot(img, i):
-    p = files["SAV%d.DAT" % i].start
+    p = files[f"SAV{i}.DAT"].start
     s = struct.unpack_from("<384H", img, p)
     assert s[:2] == (0x5246, 1) and s[2] == s[5] and s[3] == 768 and crc(s[5:]) == s[4]
     return s
@@ -103,7 +106,7 @@ def run(name, diskfile, events, t, extra=()):
 
 def digit(frame, x, y, n):
     a = frame[y * 8 : y * 8 + 8, x * 8 : x * 8 + 8, 0] > 200
-    p = files["COMMON.PAK"].start + 36864 + (176 + n) * 64
+    p = common + 36864 + (176 + n) * 64
     assert np.array_equal(a, np.frombuffer(image[p : p + 64], dtype="u1").reshape(8, 8) == 9)
 
 
@@ -167,6 +170,32 @@ with tempfile.TemporaryDirectory(dir=o) as folder:
     assert saved[2] == 3 and saved[7] == 213 and not any(saved[200:340:4])
     assert saved[110:182] == tuple(full[110:182])
     print("Full 7x5 hold, 35 sales and 24 persistent buoys OK")
+    # Restore a boat on the first salvage chest and leave it there. It
+    # should receive a single payout across many consecutive frames.
+    for stage in (7, 8):
+        header = struct.unpack_from("<1024H", image, files[f"L{stage}.PAK"].start)
+        boat = list(s)
+        boat[6] = stage
+        if stage == 7:
+            boat[24:26] = header[409:411]
+        else:
+            # Dock at the third pier, sell a six-credit fish and save.
+            boat[24:26] = header[288], header[289] + 115
+            boat[200:204] = 1, 0, 0, 1
+        boat[4] = crc(boat[5:])
+        fixture = bytearray(played)
+        struct.pack_into("<384H", fixture, files["SAV0.DAT"].start, *boat)
+        written.write_bytes(fixture)
+        if stage == 7:
+            salvage = run("salvage", written, start, 220)
+            digit(salvage, 18, 1, 6)
+            digit(salvage, 19, 1, 3)
+        else:
+            result = temp / "rainline.f32"
+            run("rainline", written, stress_events, 250, ["--save-copy", result])
+            saved = readslot(result.read_bytes(), 1)
+            assert saved[6:8] == (8, 14) and not saved[200]
+    print("Wreckwater one-time salvage and Rainline third market OK")
     played[files["SAV0.DAT"].start + 659] ^= 128
     written.write_bytes(played)
     recovered = run("fallback", written, events, 175)
@@ -208,7 +237,6 @@ with wave.open(str(o / "harbor.wav")) as f:
 
 # Reconstruct the glint map directly from the disk and check every allowed
 # affine displacement, including a shift over a tile boundary.
-common = files["COMMON.PAK"].start
 title = files["TITLE.PAK"].start + 2048 + 2 * 65536
 backdrop = np.frombuffer(image, "u1", 640 * 400, title).reshape(400, 640)
 indices = np.frombuffer(image, "<u2", 960, common + 61952)[::2].reshape(12, 40)
@@ -221,6 +249,22 @@ print("Title glints clear foreground at all seven raster offsets")
 
 with tempfile.TemporaryDirectory(dir=o) as folder:
     temp = Path(folder)
+    # Open the chart, mark an eastern school, then leave the chart.
+    # Its gold bead must move to the edge of the live sailing viewport.
+    chart = temp / "chart.events"
+    chart.write_text(
+        (here / "harbor.events").read_text().split("160800000 key 68")[0]
+        + "170000000 key 77 1\n171000000 key 77 0\n"
+        "196000000 mouse 491 237 1\n197000000 mouse 0 0 0\n"
+        "205000000 key 77 1\n206000000 key 77 0\n"
+    )
+    marked = run("chart", src, chart, 201)
+    assert (marked[208:267, 462:521, 0] > 200).sum() > 300
+    assert (marked[22, 30:610, 0] > 200).sum() > 480
+    sailing = run("waypoint", src, chart, 225)
+    assert (sailing[292:309, 620:637, 0] > 200).sum() > 70
+    print("Chart selection and offscreen waypoint OK")
+
     east = temp / "east.events"
     east.write_text((here / "harbor.events").read_text().split("180800000")[0])
 
