@@ -4,7 +4,7 @@ The current prototype boots FuryOS and runs native software on both Gemini cores
 
 ## Next steps
 
-- [FuryDesk 0.7](demos/furydesk/README.md) includes direct launch and desktop preferences. The next [milestone](docs/FuryDesk_Plan.md) is the 0.8 widget toolkit and SDK.
+- [FuryDesk 0.8](demos/furydesk/README.md) includes the [static controls SDK](sdk/furydesk/README.md) and DeskCalc. Next, review [FuryOS 3.0 startup](docs/FuryDesk_Plan.md#what-boots-in-furyos-30), freeze controls and test compatibility for 0.9.
 - Compare deterministic guest replays on Apple Silicon, Linux and Windows. Document verified toolchains and host differences.
 - Test controller input and sampler recording on physical devices.
 - Verify app bundles on a second Mac before signing and notarization.

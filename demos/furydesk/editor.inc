@@ -24,7 +24,7 @@ jge keys_loop
 ld r1,[r10],repeat_key
 cmp r0,r1
 jnz fresh_key
-ld r1,[r10],prefs_open
+ld r1,[r10],modal
 test r1,r1
 jnz keys_loop
 ld r1,[r10],repeat_focus
@@ -60,6 +60,9 @@ jnz keys_loop
 ldi r1,317
 cmp r0,r1
 jz open_prefs
+ldi r1,318
+cmp r0,r1
+jz open_calculator
 ldi r1,315
 cmp r0,r1
 jz new_terminal

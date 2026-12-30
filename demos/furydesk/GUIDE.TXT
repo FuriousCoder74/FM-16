@@ -1,4 +1,4 @@
-FuryDesk 0.7   /   Terminal guide
+FuryDesk 0.8   /   Terminal guide
 
 Try DIR to list files or VOLUMES to find a drive.
 PWD shows your current folder. CD .. goes up.
@@ -26,7 +26,7 @@ On an earlier ROM, Quit and type the command at READY.
 To return, RUN the desktop again, e.g. RUN LINK2:/BOOT.EXE.
 Both paths discard terminal drafts and history.
 
-Files in FuryDesk 0.7
+Files in FuryDesk 0.8
 RO means read-only. RW allows writes.
 Use Disk or Hardware > FuryLink in the emulator
 to change access. Make a working copy first.
@@ -53,3 +53,9 @@ Use (Return) keeps the theme for this session.
 Save (S) stores colors and window sizes and positions
 in BOOT:/DESK.CFG on your writable system disk.
 Cancel (Esc) undoes a preview. Drafts are never saved.
+
+16-bit calculator
+Click Calc or press F5. Esc returns to your window.
+N decimal   H hex   K clear   Backspace erase
++ - * / arithmetic    & | ^ ~ bitwise    Return =
+Unsigned values wrap at 65536. Division rounds down.

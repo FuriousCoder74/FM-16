@@ -227,7 +227,7 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
         CHECK(desktop(m) && state(m, host) == 3);
     }
     std::cout << "Nested HD path, v2 child, reset and changed return drives passed\n";
-    for (auto name : {"PrismPaint.f32", "CloverTracker.f32", "Orbit.f32"}) {
+    for (auto name : {"PrismPaint.f32", "CloverTracker.f32", "Orbit.f32", "DeskCalc.f32"}) {
         Machine m = system;
         CHECK(m.mount(file(name), false));
         m.run(800000);
@@ -235,7 +235,11 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
         keys(m, "\t\r");
         m.run(58000000);
         CHECK(!m.cpu[0].fault && m.cpu[0].pc < ROM && state(m, phase) == 2 && !m.unlocked);
-        if (name == std::string("Orbit.f32")) {
+        if (name == std::string("DeskCalc.f32")) {
+            CHECK(send(m, "15*17\r") && state(m, 0x5380) == 255);
+            press(m, 27);
+            CHECK(desktop(m) && state(m, host) == 3);
+        } else if (name == std::string("Orbit.f32")) {
             CHECK(m.reg(SPRITE_COUNT) == 2 && m.reg(TILE_COUNT) == 1);
         } else {
             bool paint = name == std::string("PrismPaint.f32");

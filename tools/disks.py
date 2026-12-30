@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 
 # Built by `cmake --build --preset release` into build/<name>.f32.
-CMAKE = ("Orbit", "Diagnostics", "Tidepool", "Splashdown", "Prism", "PrismPaint", "FuryDesk",
+CMAKE = ("Orbit", "Diagnostics", "Tidepool", "Splashdown", "Prism", "PrismPaint", "FuryDesk", "DeskCalc",
          "CloverTracker", "CloverSampler", "FuryTerminal", "FuryEdit", "FuryScan",
          "FuryCamera", "FuryNet", "Apex", "Sunstone", "Prism3D")
 

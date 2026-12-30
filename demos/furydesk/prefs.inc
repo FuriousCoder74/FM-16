@@ -1,6 +1,5 @@
 ; Two independent records on the system disk. No window contents,
 ; filesystem pointers or live input state cross a program reload.
-.equ prefs_open,0x5340   ; 1 editing, 2 saving after the next flip
 .equ pref_theme,0x5342
 .equ prior_theme,0x5344
 .equ pref_status,0x5346
@@ -36,7 +35,7 @@ pref_keys: .string "Esc / Return / S\0"
 
 init_prefs:
 ldi r0,0
-st r0,[r10],prefs_open
+st r0,[r10],modal
 st r0,[r10],pref_theme
 st r0,[r10],pref_source
 call watch_media
@@ -426,7 +425,7 @@ ldi r0,pref_fail&65535
 pref_result:
 st r0,[r10],pref_status
 ldi r0,1
-st r0,[r10],prefs_open
+st r0,[r10],modal
 call sync_input
 jmp repaint
 
@@ -434,33 +433,43 @@ open_prefs:
 ld r0,[r10],job
 test r0,r0
 jnz update
+call ui_reset
 ld r0,[r10],pref_theme
 st r0,[r10],prior_theme
 ldi r0,0
 st r0,[r10],pref_created
 ldi r0,1
-st r0,[r10],prefs_open
+st r0,[r10],modal
 jmp prefs_changed
 
 prefs_key:
-ldi r1,27
+ldi r1,49
 cmp r0,r1
-jz cancel_prefs
-ldi r1,13
+jnc pref_shortcut
+ldi r1,52
 cmp r0,r1
-jz use_prefs
-ldi r1,83
-cmp r0,r1
-jz request_prefs
-ldi r1,115
-cmp r0,r1
-jz request_prefs
+jc pref_shortcut
 ldi r1,49
 sub r0,r1
-ldi r1,3
-cmp r0,r1
-jc keys_loop
 jmp select_theme
+pref_shortcut:
+ldi r1,115
+cmp r0,r1
+jnz pref_upper
+ldi r0,83
+pref_upper:
+ldi r1,83
+cmp r0,r1
+jnz pref_dispatch
+; A disabled accelerator explains why Save is unavailable.
+call pref_access
+test r0,r0
+jnz pref_result
+ldi r0,83
+pref_dispatch:
+ldi r6,prefs_buttons&65535
+call ui_key
+jmp pref_action
 
 prefs_click:
 ldi r0,134
@@ -484,33 +493,24 @@ cmp r0,r1
 jl pref_choice
 jmp update
 pref_buttons:
-ldi r0,256
-cmp r3,r0
-jl update
-ldi r0,276
-cmp r3,r0
-jge update
-ldi r0,244
-cmp r2,r0
-jl update
-ldi r0,324
-cmp r2,r0
-jl cancel_prefs
-ldi r0,332
-cmp r2,r0
-jl update
-ldi r0,412
-cmp r2,r0
-jl use_prefs
-ldi r0,420
-cmp r2,r0
-jl update
-ldi r0,500
-cmp r2,r0
-jge update
+ldi r6,prefs_buttons&65535
+call ui_hit
+pref_action:
+ldi r1,9
+cmp r0,r1
+jz repaint
+ldi r1,27
+cmp r0,r1
+jz cancel_prefs
+ldi r1,13
+cmp r0,r1
+jz use_prefs
+ldi r1,83
+cmp r0,r1
+jnz keys_loop
 request_prefs:
 ldi r0,2
-st r0,[r10],prefs_open
+st r0,[r10],modal
 ldi r0,pref_saving&65535
 st r0,[r10],pref_status
 jmp repaint
@@ -525,7 +525,7 @@ ld r0,[r10],prior_theme
 st r0,[r10],pref_theme
 use_prefs:
 ldi r0,0
-st r0,[r10],prefs_open
+st r0,[r10],modal
 ; Restore the entire covered area on each page.
 ldi r0,2
 st r0,[r10],unpainted
@@ -664,20 +664,12 @@ ldi r3,262
 ldi r0,pref_keys&65535
 ldi r1,glyph_32
 call panel_label
-ldi r2,244
-ldi r3,256
-ldi r0,prefs_Cancel_tile
-call stamp
-ldi r2,332
-ldi r0,prefs_Use_tile
-call stamp
 call pref_access
 test r0,r0
-ldi r2,420
-ldi r3,256
-ldi r0,prefs_Locked_tile
-jnz pref_save_button
-ldi r0,prefs_Save_tile
-pref_save_button:
-call stamp
+jz prefs_enabled
+ldi r0,83
+prefs_enabled:
+st r0,[r10],ui_disabled
+ldi r6,prefs_buttons&65535
+call ui_draw
 jmp present

@@ -6,7 +6,25 @@ FuryDesk is a disk-loaded, single-tasking desktop for the FM-16. **FuryOS 2.1 st
 
 **Agreed direction.** Use the illustrated desktop and terminal designs below. Build the window manager, browser and terminals before file editing. Keep the desktop usable on the original FuryOS 2.1 ROM. The approved [guarded file service](FuryOS.md#guarded-file-management-request-v2) enables 0.5 writes on updated 2.1 systems. The reviewed [launch service](#launch-and-return) ships in the main emulator. Earlier ROMs retain the READY workflow.
 
-**Implemented through 0.7.** [Boot instructions, native screenshots and memory measurements](../demos/furydesk/README.md) cover the desktop, four independent terminals and shared file operations. The illustrations below show the design targets. See the [native copy preview](furydesk/copy-05.png) for the 0.5 interaction.
+**Implemented through 0.8.** [Boot instructions, native screenshots and memory measurements](../demos/furydesk/README.md) cover the desktop, four independent terminals and shared file operations. The illustrations below show the design targets. See the [native copy preview](furydesk/copy-05.png) for the 0.5 interaction.
+
+## What boots in FuryOS 3.0?
+
+**Keep the 32 KiB FuryOS 2.1 ROM.** It initializes the machine, follows startup order, loads programs and supplies the READY monitor, filesystem and launch services. The current 2.1 build already includes guarded writes and direct launch. Original 2.1 builds can still start the desktop with reduced functionality. No 3.0 ROM or new hardware is needed for a graphical boot.
+
+**Proposed 3.0 installation default.** A fresh, explicitly configured FuryOS 3.0 system would start directly in FuryDesk. Install a trusted system HD with FuryDesk as its root `BOOT.EXE`, remember the HD attachment and put it first in Startup Order. The ROM then loads the desktop into program RAM on each start. Existing emulator setups keep their selected order. The unconfigured emulator currently tries the internal F32 only. Version 0.8 makes no change to startup defaults.
+
+| Startup choice | User experience |
+|---|---|
+| System HD first | Start in FuryDesk even with a game floppy inserted. Launch a compatible game from the desktop |
+| Internal F32 first, system HD second | A bootable floppy starts directly. With the drive empty, start in FuryDesk |
+| FuryDesk floppy in the internal drive | Boot the GUI without an HD. Keep the floppy inserted to save preferences or return from another program |
+| Hold Shift during startup, or choose Always Start at READY | Go directly to the command monitor for one boot or every boot, respectively |
+| No eligible boot image | Reach READY. An invalid filesystem or failed load reports the failing device and stops the search |
+
+To try the HD-first setup today, attach a [system HD](../demos/furydesk/README.md#start-from-hd) and choose **Hardware → Startup Order → Try First** for its slot. Restart. Quit in FuryDesk returns to READY. For an HD in slot 2, `RUN LINK2:/BOOT.EXE` starts a new desktop. See [startup and recovery](FuryOS.md#startup-and-recovery) for platform controls and write access.
+
+**What stays running?** Built-ins share the desktop process. Opening Calculator leaves terminal drafts and windows in memory. A standalone program replaces the desktop and can use the machine. A normal Core 0 exit reloads FuryDesk and its saved preferences. Open terminals and unsaved work do not survive this handoff.
 
 ## A session worth building first
 
@@ -66,7 +84,7 @@ FuryDesk is one native FM16 v2 executable. Use modular FuryASM initially, with a
 | File service | Paths, volume identities, directory cache, open handle, serialized jobs | Core 0 alone calls INT 3. Publish invalidations to all views after a change |
 | Application handoff | Direct launch with READY fallback on older ROMs | No writes to protected PRAM or jumps into private ROM labels |
 
-**Proposed source layout.** Start in `demos/furydesk/` with `main.asm` for startup and the loop. Separate platform access, drawing, windows and controls into individual includes. Keep the file service independent of the terminal parser and folder view. Put replay inputs and native checks under `tests/`. Extract shared SDK code once a second client exercises it.
+**0.8 source layout.** The [desktop](../demos/furydesk/main.asm) owns the loop, focus and window stack. Prefs and the built-in calculator use the same [static SDK](../sdk/furydesk/README.md) for controls and drawing. The [standalone example](../demos/deskcalc/build.py) links the same calculator source with its own event loop. The [SDK test](../tests/furydesk_sdk.py) rebuilds the application from the packaged sources in isolation, then checks both native adapters.
 
 **Example request.** A terminal `COPY` and a folder drop both produce a request containing source and destination paths, physical drive IDs and media generations. The file service checks the source and destination, obtains confirmation, checks again and invokes selector 17 once. It publishes a directory change on success. Views refresh their own rows and keep independent selection and scroll state. A file that disappears before confirmation cancels the request.
 
@@ -118,7 +136,7 @@ Acknowledge and wait for VBLANK (128), then load R0 with 1. Use FuryDbg `until 0
 
 ### Program and data RAM
 
-The table below is a planning budget. See the [0.7 implementation](../demos/furydesk/README.md#implementation-and-verification) for the current low-bank allocations. Keep the executable small for floppy startup. Aim for at most 128 KiB of stored PRAM at the first usable release, with 256 KiB as the architectural ceiling. Use `--exe-version 2` and explicit far calls where required. Generate the backdrop or load it separately. Avoid padding the boot image with empty framebuffers.
+The table below is a planning budget. See the [0.8 implementation](../demos/furydesk/README.md#implementation-and-verification) for the current low-bank allocations. Keep the executable small for floppy startup. Aim for at most 128 KiB of stored PRAM at the first usable release, with 256 KiB as the architectural ceiling. Use `--exe-version 2` and explicit far calls where required. Generate the backdrop or load it separately. Avoid padding the boot image with empty framebuffers.
 
 | DRAM address, end exclusive | KiB | Owner |
 |---|---:|---|
@@ -234,4 +252,4 @@ Windows and physical Pi testing remain open.
 
 **Verification.** Use disposable images, deterministic keyboard and mouse replays and frame captures at named ticks. Check both front and back page coherence, memory guards, closed handles and the absence of faults. Run the native tests and CTest on Mac and Windows, compare replay results and test Pi keyboard, mouse, SD and USB behavior on hardware. Follow [the shipping checklist](../AGENTS.md), keep both libraries in sync through [tools/disks.py](../tools/disks.py) and verify every disk in a clean release build.
 
-**Next design review.** Try the three themes and save a window layout on a writable copy of the system disk. The next milestone is the 0.8 SDK.
+**Next design review.** Compare **Calc** (F5) with the standalone DeskCalc launched from APPS. Review the [static controls](../sdk/furydesk/README.md) and the proposed HD-first setup before 0.9 freezes the interface and installation choices.

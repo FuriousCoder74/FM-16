@@ -1,19 +1,17 @@
 """Pack native FuryDesk code, artwork and Prism source rectangles into BOOT.EXE."""
 
 from pathlib import Path
-from struct import pack, pack_into
+from struct import pack
 import sys
-import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[1] / "sdk"))
+sys.path[:0] = [str(HERE.parents[1] / "sdk"), str(HERE.parent / "deskcalc")]
 import boot
 import disk
-import furyasm
 from outputs import check_outputs, write_output
 
-# Leave the 65 monitor colors intact during the first flip.
-(
+from furydesk import Button, assemble, descriptors
+from furydesk.art import (
     INK,
     BLUE,
     FACE,
@@ -30,62 +28,15 @@ from outputs import check_outputs, write_output
     ORANGE,
     GREEN,
     LILAC,
-) = range(65, 81)
-COLORS = (
-    0x101A34,
-    0x20355A,
-    0xCED6DA,
-    0xFFFCEC,
-    0x788DA0,
-    0xF4F3E8,
-    0xFFFFFF,
-    0x00606C,
-    0x72F6DD,
-    0xFFC351,
-    0xF25A41,
-    0x4986D8,
-    0x449499,
-    0xFF9333,
-    0x13BC94,
-    0x9087CE,
+    COLORS,
+    Tile,
+    glyphs,
+    rgb565,
 )
-FONT = {
-    c: bytes.fromhex(rows)
-    for c, rows in (s.split() for s in (HERE / "font.txt").read_text().splitlines())
-}
-FONT[" "] = b""
+
+from keypad import calculator, calc_tiles
+
 PHYSICAL = ["DISK", "LINK1", "LINK2", "LINK3", "LINK4"]
-
-
-class Tile:
-    def __init__(self, w, h, fill=0):
-        self.w, self.h = w, h
-        self.data = bytearray([fill]) * (w * h)
-
-    def rect(self, x, y, w, h, color):
-        assert 0 <= x <= self.w - w and 0 <= y <= self.h - h
-        for row in range(y, y + h):
-            start = row * self.w + x
-            self.data[start : start + w] = bytes([color]) * w
-
-    def bevel(self, x, y, w, h):
-        for inset, color in enumerate((INK, EDGE, FACE)):
-            self.rect(x + inset, y + inset, w - 2 * inset, h - 2 * inset, color)
-        self.rect(x + 1, y + 1, w - 3, 1, LIGHT)
-        self.rect(x + 1, y + 1, 1, h - 3, LIGHT)
-
-    def text(self, x, y, string, color=INK, bold=False):
-        for c in string:
-            for j, bits in enumerate(FONT[c]):
-                for i in range(5):
-                    if bits & (16 >> i):
-                        self.rect(x + i, y + j, 1 + bold, 1, color)
-            x += 6 + bold
-
-    def mark(self, x, y):
-        for i, color in enumerate((RED, ORANGE, GOLD, GREEN, SKY, LILAC)):
-            for j in range(11):
-                self.rect(x + 3 * i + (10 - j) // 2, y + j, 3, 1, color)
 
 
 def backdrop():
@@ -107,6 +58,7 @@ def backdrop():
         (354, "Terminal"),
         (442, "Quit"),
         (508, "Prefs"),
+        (565, "Calc"),
     ]:
         page.text(x, 6, name, BLUE if x == 508 else INK, True)
     for x in (101, 495, 555):
@@ -226,7 +178,7 @@ def window_tiles():
     for i, pixel in enumerate(logo.data):
         if pixel:
             t.rect(2 * (i % logo.w), 2 * (i // logo.w), 2, 2, pixel)
-    t.text(178, 12, "0.7", GOLD, True)
+    t.text(178, 12, "0.8", GOLD, True)
     t.text(0, 39, "FM-16   /   FuryOS 2.1   /   Prism mode 4", ICE)
     t.text(0, 57, "640 x 400 pixels    256 colors    60 Hz", WHITE)
     yield "about_content", t
@@ -463,16 +415,7 @@ def assets():
         yield "caption_" + str(i), t
     for length in range(1, 13):
         yield "name_" + str(length), Tile(8 + 6 * length, 13, INK)
-    for prefix, color in [("glyph_", INK), ("white_", WHITE), ("mint_", ICE), ("amber_", GOLD)]:
-        for i in range(32, 127):
-            t = Tile(6, 8)
-            t.text(0, 0, chr(i), color)
-            yield prefix + str(i), t
-
-
-def rgb565(rgb):
-    r, g, b = rgb >> 16, rgb >> 8 & 255, rgb & 255
-    return (round(r * 31 / 255) << 11) | (round(g * 63 / 255) << 5) | round(b * 31 / 255)
+    yield from glyphs()
 
 
 def channels(color):
@@ -531,49 +474,30 @@ def pref_tiles(themes):
                     page[(21 + y * 379 // tile.h) * 640 + x * 640 // tile.w]
                 ]
         yield "swatch_" + name, tile
-    for name in ("Cancel", "Use", "Save"):
-        tile = Tile(80, 20)
-        tile.bevel(0, 0, 80, 20)
-        tile.text(40 - len(name) * 7 // 2, 6, name, TEAL if name == "Save" else BLUE, True)
-        yield "prefs_" + name + "_tile", tile
-    tile = Tile(80, 20, FACE)
-    tile.text(26, 6, "Save", EDGE, True)
-    yield "prefs_Locked_tile", tile
+    yield from calc_tiles()
+
+
+def preferences():
+    return [
+        Button(244, 256, 80, 20, 27, "Cancel"),
+        Button(332, 256, 80, 20, 13, "Use"),
+        Button(420, 256, 80, 20, "S", "Save", TEAL),
+    ]
 
 
 def build(output):
     themes = list(palettes())
     palette, aurora, ember = themes
 
-    # Runtime locates any destination pixel with a scanline lookup and one add.
-    table = bytearray().join(pack("<I", y * 640) for y in range(400))
-    atlas = bytearray()
-    constants = [
-        f".equ paper_color,{PAPER}",
-        f".equ ink_color,{INK}",
-        f".equ gold_color,{GOLD}",
-        f".equ face_color,{FACE}",
-        f".equ ice_color,{ICE}",
-        f".equ teal_color,{TEAL}",
-    ]
-    for name, t in assets():
-        constants.append(f".equ {name},{0x2000 + len(table)}")
-        table.extend(pack("<IHH", 0xC0000 + len(atlas), t.w, t.h))
-        atlas.extend(t.data)
-    # Reserve up to 38 KiB at F0000 for the command list.
-    panel = bytearray()
-    for name, t in pref_tiles(themes):
-        constants.append(f".equ {name},{0x2000 + len(table)}")
-        table.extend(pack("<IHH", 0xFA000 + len(panel), t.w, t.h))
-        panel.extend(t.data)
-    assert len(panel) <= 0x6000
-    assert len(atlas) <= 0x30000 and len(table) <= 0x1800
-    with tempfile.TemporaryDirectory() as tmp:
-        src = Path(tmp) / "desk.asm"
-        constants.append(f'.include {str(HERE / "main.asm")!r}')
-        src.write_text("\n".join(constants), encoding="utf-8")
-        code = furyasm.assemble(src)[0]
-    assert len(code["DRAM"]) <= 0x6800
+    table, constants, (atlas, panel) = descriptors(
+        [
+            (0xC0000, 0xF0000, assets()),
+            (0xFA000, 0x100000, pref_tiles(themes)),
+        ]
+    )
+    code = assemble(
+        HERE / "main.asm", constants, {"prefs_buttons": preferences(), "calc_buttons": calculator()}
+    )
     exe = boot.pack_segments(
         [
             ("PRAM", 0, code["PRAM"]),
