@@ -75,6 +75,8 @@ jobs:
             build/FM-16.zip
             build/FuryStudio.zip
             build/*.f32
+            build/FuryDeskSystem.zip
+            build/FuryDeskSDK.zip
             build/Reef.f32.sha256
             build/LOWVIS.f32.sha256
             build/benchmark/disk.f32

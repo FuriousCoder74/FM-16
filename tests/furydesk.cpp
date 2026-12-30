@@ -620,8 +620,11 @@ static int guardChecks(const char *full) {
 #include "furydesk_launch.inc"
 #include "furydesk_prefs.inc"
 #include "furydesk_sdk.inc"
+#include "furydesk_system.inc"
 
 int main(int argc, char **argv) {
+    if (argc == 3 && std::string(argv[1]) == "--system")
+        return systemChecks(argv[2]);
     if (argc == 2 && std::string(argv[1]) == "--widgets")
         return widgetChecks();
     if (argc == 4 && std::string(argv[1]) == "--prefs")

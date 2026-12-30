@@ -59,9 +59,10 @@ def backdrop():
         (442, "Quit"),
         (508, "Prefs"),
         (565, "Calc"),
+        (608, "?"),
     ]:
         page.text(x, 6, name, BLUE if x == 508 else INK, True)
-    for x in (101, 495, 555):
+    for x in (101, 495, 555, 602):
         page.rect(x, 3, 1, 13, EDGE)
         page.rect(x + 1, 3, 1, 13, WHITE)
     return page.data
@@ -178,7 +179,7 @@ def window_tiles():
     for i, pixel in enumerate(logo.data):
         if pixel:
             t.rect(2 * (i % logo.w), 2 * (i // logo.w), 2, 2, pixel)
-    t.text(178, 12, "0.8", GOLD, True)
+    t.text(178, 12, "0.9", GOLD, True)
     t.text(0, 39, "FM-16   /   FuryOS 2.1   /   Prism mode 4", ICE)
     t.text(0, 57, "640 x 400 pixels    256 colors    60 Hz", WHITE)
     yield "about_content", t
@@ -475,6 +476,9 @@ def pref_tiles(themes):
                 ]
         yield "swatch_" + name, tile
     yield from calc_tiles()
+    badge = Tile(70, 10, TEAL)
+    badge.text(2, 1, "System disk", WHITE)
+    yield "system_badge", badge
 
 
 def preferences():
@@ -496,7 +500,16 @@ def build(output):
         ]
     )
     code = assemble(
-        HERE / "main.asm", constants, {"prefs_buttons": preferences(), "calc_buttons": calculator()}
+        HERE / "main.asm",
+        constants,
+        {
+            "prefs_buttons": preferences(),
+            "calc_buttons": calculator(),
+            "help_buttons": [
+                Button(274, 275, 80, 20, 27, "Close"),
+                Button(364, 275, 130, 20, 13, "Open system disk", TEAL),
+            ],
+        },
     )
     exe = boot.pack_segments(
         [

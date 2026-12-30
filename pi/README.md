@@ -108,6 +108,12 @@ The image includes every disk the desktop release ships, as listed in [tools/dis
 
 ### FuryOS startup order
 
+For a desktop boot, extract `FM16/FuryDeskSystem.zip` on a computer.
+With the Pi powered off, back up any existing `FM16/LINK2.F256` and
+place a working copy of the extracted HD there. The kit also includes
+a recovery floppy. See [installation and recovery](../docs/FuryDesk_Install.md#raspberry-pi)
+for SD and USB setup.
+
 Install a FuryDrive HD-256 and insert a bootable image under **FuryLink
 Hardware**. In **Settings → Startup Order**, press Enter to toggle a drive
 or Right to try it first. The numbered order survives power cycles. Choose **Restart to READY Once** or hold Shift on reboot

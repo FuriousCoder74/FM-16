@@ -48,6 +48,8 @@ shl r4,r1
 ldi r1,volumes
 add r4,r1
 st r4,[r10],pref_source
+; Start on the system volume even with a data floppy mounted.
+st r4,[r10],active
 read_config:
 call cfg_open
 test r0,r0

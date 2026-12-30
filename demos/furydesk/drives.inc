@@ -161,7 +161,11 @@ add r6,r0
 ldi r0,end_volumes
 cmp r6,r0
 jnz probe
-; With an empty internal drive, start on the first installed medium.
+; Older ROMs cannot identify the system disk. With an empty internal
+; drive, start those desktops on the first installed medium.
+ld r0,[r10],pref_source
+test r0,r0
+jnz scanned
 ld r0,[r10],unpainted
 ldi r1,2
 cmp r0,r1

@@ -6,13 +6,13 @@ FuryDesk is a disk-loaded, single-tasking desktop for the FM-16. **FuryOS 2.1 st
 
 **Agreed direction.** Use the illustrated desktop and terminal designs below. Build the window manager, browser and terminals before file editing. Keep the desktop usable on the original FuryOS 2.1 ROM. The approved [guarded file service](FuryOS.md#guarded-file-management-request-v2) enables 0.5 writes on updated 2.1 systems. The reviewed [launch service](#launch-and-return) ships in the main emulator. Earlier ROMs retain the READY workflow.
 
-**Implemented through 0.8.** [Boot instructions, native screenshots and memory measurements](../demos/furydesk/README.md) cover the desktop, four independent terminals and shared file operations. The illustrations below show the design targets. See the [native copy preview](furydesk/copy-05.png) for the 0.5 interaction.
+**Implemented through 0.9.** [Boot instructions, native screenshots and memory measurements](../demos/furydesk/README.md) cover the desktop, four independent terminals and shared file operations. The illustrations below show the design targets. See the [native copy preview](furydesk/copy-05.png) for the 0.5 interaction.
 
 ## What boots in FuryOS 3.0?
 
 **Keep the 32 KiB FuryOS 2.1 ROM.** It initializes the machine, follows startup order, loads programs and supplies the READY monitor, filesystem and launch services. The current 2.1 build already includes guarded writes and direct launch. Original 2.1 builds can still start the desktop with reduced functionality. No 3.0 ROM or new hardware is needed for a graphical boot.
 
-**Proposed 3.0 installation default.** A fresh, explicitly configured FuryOS 3.0 system would start directly in FuryDesk. Install a trusted system HD with FuryDesk as its root `BOOT.EXE`, remember the HD attachment and put it first in Startup Order. The ROM then loads the desktop into program RAM on each start. Existing emulator setups keep their selected order. The unconfigured emulator currently tries the internal F32 only. Version 0.8 makes no change to startup defaults.
+**Proposed 3.0 installation default.** A fresh, explicitly configured FuryOS 3.0 system would start directly in FuryDesk. Install a trusted system HD with FuryDesk as its root `BOOT.EXE`, remember the HD attachment and put it first in Startup Order. The ROM then loads the desktop into program RAM on each start. Existing emulator setups keep their selected order. The unconfigured emulator currently tries the internal F32 only. Version 0.9 makes no change to startup defaults.
 
 | Startup choice | User experience |
 |---|---|
@@ -22,7 +22,7 @@ FuryDesk is a disk-loaded, single-tasking desktop for the FM-16. **FuryOS 2.1 st
 | Hold Shift during startup, or choose Always Start at READY | Go directly to the command monitor for one boot or every boot, respectively |
 | No eligible boot image | Reach READY. An invalid filesystem or failed load reports the failing device and stops the search |
 
-To try the HD-first setup today, attach a [system HD](../demos/furydesk/README.md#start-from-hd) and choose **Hardware → Startup Order → Try First** for its slot. Restart. Quit in FuryDesk returns to READY. For an HD in slot 2, `RUN LINK2:/BOOT.EXE` starts a new desktop. See [startup and recovery](FuryOS.md#startup-and-recovery) for platform controls and write access.
+To try the HD-first setup, attach a [system HD](FuryDesk_Install.md) and choose **Hardware → Startup Order → Try First** for its slot. Restart. Quit in FuryDesk returns to READY. For an HD in slot 2, `RUN LINK2:/BOOT.EXE` starts a new desktop. See [startup and recovery](FuryOS.md#startup-and-recovery) for platform controls and write access.
 
 **What stays running?** Built-ins share the desktop process. Opening Calculator leaves terminal drafts and windows in memory. A standalone program replaces the desktop and can use the machine. A normal Core 0 exit reloads FuryDesk and its saved preferences. Open terminals and unsaved work do not survive this handoff.
 
@@ -102,7 +102,8 @@ Use Prism mode 4, 640 × 400 indexed pixels, stride 640, 256 RGB565 entries. Giv
 | `40000–80000` | 262,144 | Page B, 256,000 visible |
 | `80000–C0000` | 262,144 | Backdrop cache, 256,000 visible |
 | `C0000–F0000` | 196,608 | Bitmap glyph sheets, icons, controls |
-| `F0000–100000` | 65,536 | Command batches, reused after GPU completion |
+| `F0000–FA000` | 40,960 | Command batches up to 38 KiB, reused after GPU completion |
+| `FA000–100000` | 24,576 | Preferences, calculator and Help artwork |
 
 One frame is 400,000 master ticks at 60 Hz. These isolated measurements from the release emulator at `cc7dead` exclude building commands, uploading lists, waiting for a flip and running the desktop.
 
@@ -136,7 +137,7 @@ Acknowledge and wait for VBLANK (128), then load R0 with 1. Use FuryDbg `until 0
 
 ### Program and data RAM
 
-The table below is a planning budget. See the [0.8 implementation](../demos/furydesk/README.md#implementation-and-verification) for the current low-bank allocations. Keep the executable small for floppy startup. Aim for at most 128 KiB of stored PRAM at the first usable release, with 256 KiB as the architectural ceiling. Use `--exe-version 2` and explicit far calls where required. Generate the backdrop or load it separately. Avoid padding the boot image with empty framebuffers.
+The table below is a planning budget. See the [0.9 implementation](../demos/furydesk/README.md#implementation-and-verification) for the current low-bank allocations. Keep the executable small for floppy startup. Aim for at most 128 KiB of stored PRAM at the first usable release, with 256 KiB as the architectural ceiling. Use `--exe-version 2` and explicit far calls where required. Generate the backdrop or load it separately. Avoid padding the boot image with empty framebuffers.
 
 | DRAM address, end exclusive | KiB | Owner |
 |---|---:|---|
@@ -252,4 +253,22 @@ Windows and physical Pi testing remain open.
 
 **Verification.** Use disposable images, deterministic keyboard and mouse replays and frame captures at named ticks. Check both front and back page coherence, memory guards, closed handles and the absence of faults. Run the native tests and CTest on Mac and Windows, compare replay results and test Pi keyboard, mouse, SD and USB behavior on hardware. Follow [the shipping checklist](../AGENTS.md), keep both libraries in sync through [tools/disks.py](../tools/disks.py) and verify every disk in a clean release build.
 
-**Next design review.** Compare **Calc** (F5) with the standalone DeskCalc launched from APPS. Review the [static controls](../sdk/furydesk/README.md) and the proposed HD-first setup before 0.9 freezes the interface and installation choices.
+### 0.9 release review
+
+[Installation and recovery](FuryDesk_Install.md) covers the HD-first setup, direct floppy boot, Shift recovery and upgrading an existing HD. The release produces `FuryDeskSystem.zip` with a fresh system HD and recovery floppy. Only the user chooses an installed disk and startup order.
+
+**Interface freeze.** Keep F2 for Terminal, F4 for Prefs, F5 for Calc and F6 for Quick Help. Retain the reviewed launch panel with Cancel selected. Tab then Return approves replacement of the desktop. A normal exit reloads the original system disk. Older ROMs offer the manual READY workflow.
+
+**Compatibility.** Keep [INT 5 version 1](#int-5-version-1), [guarded file requests v2](FuryOS.md#guarded-file-management-request-v2) and the [static button API](../sdk/furydesk/README.md) with 16-byte descriptors. Preserve [DESK.CFG version 1](../demos/furydesk/README.md#implementation-and-verification), including two 1,024-byte slots, the theme and the existing order of eleven window rectangles. New dialogs store no extra settings.
+
+| Check | 0.9 result |
+|---|---|
+| Clean Mac release | All 55 tests passed. Verified 22 floppy images and the system kit. The Mac app smoke test passed |
+| [System kit](../tests/furydesk_system.py) | Booted with both drives populated, switched priority, cancelled and approved DeskCalc, returned with saved preferences, recovered via Shift and READY and refused a duplicate install |
+| Original 2.1 ROM | Booted the HD. Quick Help indicated manual launch and disabled the system shortcut |
+| Upgrade from 0.7 and 0.8 | Saved Aurora on each older desktop and replaced only `BOOT.EXE` on new HD copies. Both filesystems passed inspection and produced identical Aurora desktops |
+| [Pi replay](../pi/tests/furydesk.events) | Mac ARM64 and x86-64 agreed at all 29 checkpoints for `furydesk-controls` |
+| Windows | Pending release build, native suite and startup check |
+| Physical Raspberry Pi | Pending keyboard and mouse checks, SD and USB boot, write access and recovery |
+
+Keep the FuryDesk 0.9 name through platform review. Review the proposed HD-first installation default before naming the complete distribution FuryOS 3.0.

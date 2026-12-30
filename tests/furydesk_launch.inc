@@ -42,6 +42,9 @@ static int launchChecks(std::filesystem::path root, const char *hd, Addr commit)
         Machine m;
         m.load(file((root / "legacy.bin").string()));
         CHECK(m.mount(floppy, false) && desktop(m) && !state(m, host));
+        press(m, 319);
+        CHECK(waitFor(m, true) && send(m, "\r") && state(m, 0x5340) == 4);
+        CHECK(send(m, "\x1b") && !state(m, 0x5340));
         press(m, 317);
         CHECK(waitFor(m, true) && send(m, "2S") && !m.disk.dirty);
         CHECK(send(m, "\r") && state(m, 0x5342) == 1);

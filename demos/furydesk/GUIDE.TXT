@@ -1,4 +1,4 @@
-FuryDesk 0.8   /   Terminal guide
+FuryDesk 0.9   /   Terminal guide
 
 Try DIR to list files or VOLUMES to find a drive.
 PWD shows your current folder. CD .. goes up.
@@ -26,7 +26,7 @@ On an earlier ROM, Quit and type the command at READY.
 To return, RUN the desktop again, e.g. RUN LINK2:/BOOT.EXE.
 Both paths discard terminal drafts and history.
 
-Files in FuryDesk 0.8
+Files in FuryDesk 0.9
 RO means read-only. RW allows writes.
 Use Disk or Hardware > FuryLink in the emulator
 to change access. Make a working copy first.
@@ -59,3 +59,11 @@ Click Calc or press F5. Esc returns to your window.
 N decimal   H hex   K clear   Backspace erase
 + - * / arithmetic    & | ^ ~ bitwise    Return =
 Unsigned values wrap at 65536. Division rounds down.
+
+Quick help and recovery
+Click ? or press F6 to find the system disk.
+Keep it mounted while a standalone program runs.
+Esc closes Help. Return opens the system root.
+Window > Reset layout restores the default positions.
+Hold Shift at restart for READY. To boot from slot 2
+at READY, enter RUN LINK2:/BOOT.EXE.

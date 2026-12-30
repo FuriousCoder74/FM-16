@@ -30,6 +30,8 @@ dma-overlay        overlay.bin   -               -   -                          
 prism-lut          lut.bin       -               -   -                              9600000     400000     quick
 prism-shapes       shapes.bin    -               -   -                              4800000     400000     quick
 prism-blitter      furyos.bin    Prism.f32       ro  -                              72000000    4800000    quick
+# Desktop help, system-root navigation, calculator and hex input.
+furydesk-controls  furyos.bin    FuryDesk.f32    ro  pi/tests/furydesk.events       116000000    4000000    quick
 # --- Raster interrupts, frame boundaries, video under joystick input ------------
 raster-interrupt   interrupt.bin -               -   -                              2400000     100000     quick
 raster-display     display.bin   -               -   pi/tests/display.events        2400000     100000     quick

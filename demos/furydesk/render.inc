@@ -212,6 +212,14 @@ ldi r2,226
 ldi r0,msg_duplicate
 call stamp
 access_flags:
+ld r0,[r10],pref_source
+cmp r0,r6
+jnz access_mode
+ldi r2,250
+ldi r3,48
+ldi r0,system_badge
+call stamp
+access_mode:
 ld r0,[r6],2
 ldi r1,2
 test r0,r1
@@ -320,6 +328,9 @@ ld r0,[r10],modal
 ldi r1,calc_modal
 cmp r0,r1
 jz draw_calculator
+ldi r1,help_modal
+cmp r0,r1
+jz draw_help
 test r0,r0
 jnz draw_prefs
 call draw_actions

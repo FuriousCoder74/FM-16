@@ -63,6 +63,9 @@ jz open_prefs
 ldi r1,318
 cmp r0,r1
 jz open_calculator
+ldi r1,319
+cmp r0,r1
+jz open_help
 ldi r1,315
 cmp r0,r1
 jz new_terminal

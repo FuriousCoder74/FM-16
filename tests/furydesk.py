@@ -71,7 +71,7 @@ def directory_fixture(data, hd):
 image = Path("FuryDesk.f32").read_bytes()
 root = disk.tree(image)
 guide = root["GUIDE.TXT"]
-assert disk.contents(image, guide["clusters"], guide["bytes"]).startswith(b"FuryDesk 0.8")
+assert disk.contents(image, guide["clusters"], guide["bytes"]).startswith(b"FuryDesk 0.9")
 row = root["BOOT.EXE"]
 exe = disk.contents(image, row["clusters"], row["bytes"])
 assert exe == Path("FuryDesk.exe").read_bytes()

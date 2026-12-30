@@ -202,13 +202,22 @@ add_custom_command(OUTPUT FuryDesk.f32 FuryDesk.exe
  ${furydesk_dir}/terminal.inc ${furydesk_dir}/editor.inc ${furydesk_dir}/shell.inc
  ${furydesk_dir}/term_io.inc ${furydesk_dir}/damage.inc ${furydesk_dir}/occlusion.inc ${furydesk_dir}/term_draw.inc ${furydesk_dir}/GUIDE.TXT
  ${furydesk_dir}/launch.inc ${furydesk_dir}/prefs.inc ${furydesk_dir}/file_paths.inc ${furydesk_dir}/file_service.inc ${furydesk_dir}/file_input.inc ${furydesk_dir}/file_draw.inc
- ${furydesk_dir}/render.inc ${furydesk_dir}/windows.inc ${furydesk_dir}/frames.inc ${furydesk_dir}/calculator.inc ${furydesk_dir}/coast.img
+ ${furydesk_dir}/render.inc ${furydesk_dir}/windows.inc ${furydesk_dir}/frames.inc ${furydesk_dir}/calculator.inc ${furydesk_dir}/help.inc ${furydesk_dir}/coast.img
  ${furydesk_dir}/coast.pal ${desk_common}
  VERBATIM)
 add_custom_target(furydesk ALL DEPENDS FuryDesk.f32 FuryDesk.exe)
+add_custom_command(OUTPUT FuryDeskSystem.zip
+ COMMAND Python3::Interpreter ${furydesk_dir}/system.py ${out}
+ DEPENDS furydesk deskcalc FuryDesk.exe FuryDesk.f32 DeskCalc.exe
+ ${furydesk_dir}/system.py ${furydesk_dir}/RECOVERY.TXT sdk/furyfs2.py
+ docs/FuryDesk_Install.md docs/system/examples/hello.asm docs/system/examples/square.asm
+ LICENSE THIRD_PARTY_NOTICES.md VERBATIM)
+add_custom_target(furydesk_system ALL DEPENDS FuryDeskSystem.zip)
 add_executable(furydesk_checks tests/furydesk.cpp)
 target_link_libraries(furydesk_checks PRIVATE machine)
-add_dependencies(furydesk_checks furyos furydesk furydesk_sdk deskcalc prism_paint clover_native orbit)
+add_dependencies(furydesk_checks fm16 furyos furydesk_system furydesk furydesk_sdk deskcalc prism_paint clover_native orbit)
+add_test(NAME furydesk_system COMMAND Python3::Interpreter
+ ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_system.py $<TARGET_FILE:furydesk_checks> $<TARGET_FILE:fm16>)
 add_test(NAME furydesk_sdk COMMAND Python3::Interpreter
  ${CMAKE_CURRENT_SOURCE_DIR}/tests/furydesk_sdk.py $<TARGET_FILE:furydesk_checks>)
 add_test(NAME furydesk_launch COMMAND Python3::Interpreter

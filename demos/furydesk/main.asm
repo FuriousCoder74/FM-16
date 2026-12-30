@@ -1,7 +1,8 @@
-; FuryDesk 0.8. R10:R11 = state in low DRAM, R12:R13 = system registers.
+; FuryDesk 0.9. R10:R11 = state in low DRAM, R12:R13 = system registers.
 ; The loader sets SP to 13F000, clear of the ROM session and IRQ vectors.
-.equ modal,0x5340      ; 0 desktop, 1 preferences, 2 saving, 3 calculator
+.equ modal,0x5340      ; 0 desktop, 1 preferences, 2 saving, 3 calculator, 4 help
 .equ calc_modal,3
+.equ help_modal,4
 .equ open_count,0      ; stacking order is independent of the window records
 .equ active,2          ; physical descriptor address, independent of icon order
 .equ icon_count,4
@@ -171,6 +172,9 @@ ld r1,[r10],modal
 ldi r2,calc_modal
 cmp r1,r2
 jz calculator_key
+ldi r2,help_modal
+cmp r1,r2
+jz help_key
 test r1,r1
 jnz prefs_key
 ld r1,[r10],action_state
@@ -285,6 +289,9 @@ ld r0,[r10],modal
 ldi r1,calc_modal
 cmp r0,r1
 jz calculator_click
+ldi r1,help_modal
+cmp r0,r1
+jz help_click
 test r0,r0
 jnz prefs_click
 ld r0,[r10],action_state
@@ -327,6 +334,9 @@ jl open_prefs
 ldi r0,604
 cmp r2,r0
 jl open_calculator
+ldi r0,620
+cmp r2,r0
+jl open_help
 jmp update
 
 desktop_click:
@@ -416,6 +426,7 @@ int 1
 .include "prefs.inc"
 .include "calculator.inc"
 .include "../deskcalc/calculator.inc"
+.include "help.inc"
 .include "file_service.inc"
 .include "file_input.inc"
 .include "file_draw.inc"

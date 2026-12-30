@@ -1,8 +1,14 @@
-# FuryDesk 0.8
+# FuryDesk 0.9
 
 Use the updated FM-16 emulator and its bundled FuryOS 2.1 ROM for file changes. Earlier 2.1 ROMs support read-only use. Boot the [floppy](#start-from-floppy) or a [system HD](#start-from-hd), then click **Terminal** to open a prompt. The desktop supports eight windows in total, including up to four terminals.
 
 ![FuryDesk running two native terminals, one on LINK2 in ART and one at the floppy root](../../docs/furydesk/terminals-05.png)
+
+## Quick help
+
+Press **F6** or click **?** to see the system drive, its current write access and how programs return. Press Return to open the system root or Esc to go back. The shortcut is disabled if the ROM cannot identify the boot disk or if you exchange it. See [installation and recovery](../../docs/FuryDesk_Install.md) for startup choices, upgrades and troubleshooting.
+
+![Quick Help showing the system HD and the Open system disk button](../../docs/furydesk/help-09.png)
 
 ## Try the calculator
 
@@ -20,7 +26,7 @@ Double-click an `.EXE` file, press Return on it or type `RUN path.EXE` in a term
 
 ![Review a launch from the SYSTEM drive](../../docs/furydesk/launch-06.png)
 
-**On Mac**, use `build/FM-16.app`. It keeps its own hardware settings. If you used the separate 0.6 preview, quit it before opening the same writable disk in the main app. For a first test with the sample HD, install a FuryDrive HD-256 in **Hardware → FuryLink 2**, insert `build/FuryDesk-0.8.f256`, move that slot to the top of **Startup Order** and restart. Open **SYSTEM → APPS → SQUARE.EXE**. This short example uses both cores and exits immediately.
+**On Mac**, use `build/FM-16.app`. It keeps its own hardware settings. If you used the separate 0.6 preview, quit it before opening the same writable disk in the main app. For a first test with the sample HD, install a FuryDrive HD-256 in **Hardware → FuryLink 2**, insert a working copy of `FuryDesk-0.9.f256` from the [system kit](#start-from-hd), move that slot to the top of **Startup Order** and restart. Open **SYSTEM → APPS → SQUARE.EXE**. This short example uses both cores and exits immediately.
 
 For an interactive round trip, leave the system HD mounted. Mount the original `PrismPaint.f32` in the internal floppy drive. Enter `RUN DISK:/BOOT.EXE` in a terminal, approve the launch and press Esc in PrismPaint to return. CloverTracker exits with F12. Orbit requires Restart. Use the original floppies for applications that read fixed sectors or companion resources.
 
@@ -128,6 +134,7 @@ Keep both disks mounted while the busy message is visible. The ROM performs one 
 | Action | Mouse | Keyboard |
 |---|---|---|
 | Choose a theme or save the layout | Prefs | F4 |
+| Show Quick Help | ? | F6 |
 | Open the calculator | Calc | F5 |
 | Open a terminal | Terminal or Terminal here | T outside a terminal, or F2 |
 | Inspect a drive | Select its icon | Tab cycles drives |
@@ -150,19 +157,16 @@ After quitting, type `RUN` to reload FuryDesk if the original medium is still mo
 
 ## Start from HD
 
-An HD keeps the floppy drive available. The release build also produces `build/FuryDesk.exe`, the FM-16 executable used on the disk. From the repository root, create a fresh system HD using unused output names.
+An HD keeps the internal floppy available. Extract [the system kit](../../docs/FuryDesk_Install.md) into a fresh folder, or create a working HD from source with an unused output name.
 
 ```sh
-python3 sdk/furydisk.py create-hd build/FuryDesk-blank.f256 --label SYSTEM
-python3 sdk/furypack.py pack --exe-version 2 docs/system/examples/square.asm build/DeskSquare.exe
-python3 sdk/furydisk.py mkdir build/FuryDesk-blank.f256 APPS build/FuryDesk-apps.f256
-python3 sdk/furydisk.py add build/FuryDesk-apps.f256 APPS/SQUARE.EXE build/DeskSquare.exe build/FuryDesk-demo.f256
-python3 sdk/furydisk.py add build/FuryDesk-demo.f256 APPS/DESKCALC.EXE build/DeskCalc.exe build/FuryDesk-calc.f256
-python3 sdk/furydisk.py add build/FuryDesk-calc.f256 BOOT.EXE build/FuryDesk.exe build/FuryDesk-0.8.f256
-python3 sdk/furydisk.py check build/FuryDesk-0.8.f256
+cmake --build --preset release --target furydesk_system --parallel 4
+python3 demos/furydesk/system.py build --install MyDesk.f256
 ```
 
-Install a FuryDrive HD-256 in FuryLink 2, attach the new image and enable that slot in **Hardware → Startup Order**. Leave the internal drive first to boot a game whenever a game disk is inserted. Restart with the floppy drive empty to start FuryDesk. From READY, use `RUN LINK2:/BOOT.EXE`. See [startup and recovery](../../docs/FuryOS.md#startup-and-recovery) for other configurations.
+The build regenerates `build/FuryDeskSystem.zip`. The installer checks the HD and refuses to overwrite an existing file. Install a FuryDrive HD-256 in FuryLink 2, attach the working image and select that slot under **Hardware → Startup Order → Try First**. Restart. Drive information should identify SYSTEM as the system disk even with a game floppy inserted.
+
+The HD includes DeskCalc, two executable examples, the coastal artwork, a WORK directory and `DOCS/RECOVERY.TXT`. The kit also contains a clean FuryDesk floppy. Keep the ZIP for recovery and store the working disk outside the build directory.
 
 ## Implementation and verification
 
@@ -177,24 +181,27 @@ Install a FuryDrive HD-256 in FuryLink 2, attach the new image and enable that s
 - [windows.inc](windows.inc) keeps stacking order separate from window geometry. Hit testing walks front to back. A drag captures the pointer and updates a temporary rectangle. Only release commits the geometry. A keyboard overflow cancels the gesture.
 - [frames.inc](frames.inc) draws the windows back to front using shared controls and repeating 64-pixel borders. The minimum dimensions are 360 × 202 for folders, 360 × 124 for terminals and Drive information and 288 × 124 for About. The menu strip and four-pixel shadow stay on screen.
 - [render.inc](render.inc) uses the [SDK canvas](../../sdk/furydesk/canvas.inc) to send Prism commands via DMA 2. Each page remembers its previous window bounds, menu and drag outline. [occlusion.inc](occlusion.inc) subtracts opaque window rectangles from background repairs and client fills. A window can be skipped entirely when a higher one also covers its shadow. While Prism paints a frame, Core 0 prepares the next batch of text. It waits before reusing the VRAM list or flipping the display. During a drag, a clean page needs only the old and new outline edges. Prism XOR toggles the high bit of each affected pixel to select a contrasting color. A second pass restores the original indices.
+- [help.inc](help.inc) uses the original boot drive and media generation to offer a shortcut to the system root.
 - [calculator.inc](calculator.inc) routes the desktop’s modal input and drawing to [DeskCalc](../deskcalc/calculator.inc). The calculator and Prefs share [button drawing and hit testing](../../sdk/furydesk/widgets.inc).
 - [prefs.inc](prefs.inc) allocates two 1,024-byte slots on first Save. Each has six little-endian words (magic `0x4446`, version 1, wrapping sequence, payload end offset 100, theme and count 11), then eleven rectangles of four words each in `cfg_windows` order. A rotate-left-and-add checksum at byte 1,022 covers the preceding 511 words including zero padding. The guest validates bounds before using the newest valid record. It updates the other slot, closes to sync external media, then reopens and compares all 1,024 bytes. Internal floppy persistence still follows the emulator’s normal save policy. This protects against some interrupted writes. Keep backups.
 - [build.py](build.py) packs code, state, palette, layout tables and three VRAM segments into one FM16 v2 executable. The coastal wallpaper, font and icons are original FM-16 artwork. See the [project licenses and credits](../../THIRD_PARTY_NOTICES.md#fm-16).
 
 | Allocation | Bytes |
 |---|---:|
-| PRAM code | 24,532 |
-| Preloaded DRAM state and tables | 13,146 |
+| PRAM code | 25,088 |
+| Preloaded DRAM state and tables | 13,209 |
 | Cached background at VRAM offset `0x80000` | 256,000 |
 | Window, icon and glyph tiles at `0xC0000` | 196,134 |
-| Preferences and calculator artwork at `0xFA000` | 23,832 |
-| Complete executable with header and padding | 514,560 |
+| Preferences, calculator and Help artwork at `0xFA000` | 24,532 |
+| Complete executable with header and padding | 515,584 |
 
 Pages A and B start at VRAM offsets `0` and `0x40000`. The command list is staged at DRAM offset `0x6800` and uploaded to VRAM offset `0xF0000`, using at most 38 KiB below the preferences artwork. Dense screens submit multiple batches to the same back page before flipping. The Core 0 stack descends from `0x13F000`. The executable stores no page buffers.
 
-Run `ctest --preset release -R furydesk_native -V` after building. The native test observed the first flipped page by 77,610,000 ticks from floppy and 52,410,000 ticks from HD, including startup. That is about 3.23 and 2.18 seconds respectively at 24 MHz. The first page of a fragmented, two-cluster HD directory took 4,400,000 ticks (0.18 seconds), including the reading notice and final repaint. The test compares incremental updates with a full repaint and checks the outline pixels on alternating pages. It also exercises eight overlapping windows, pagination on both filesystems, duplicate labels, nested paths, a disk replacement during a listing, repeat launch and Shift recovery. Terminal checks cover focus changes during key repeat, editing, history wraparound, long and binary output, stopping TYPE and removing a disk at a page break.
+Run `ctest --preset release -R furydesk_native -V` after building. The native test observed the first flipped page by 76,410,000 ticks from floppy and 53,610,000 ticks from HD, including startup. That is about 3.18 and 2.23 seconds respectively at 24 MHz. The first page of a fragmented, two-cluster HD directory took 4,400,000 ticks (0.18 seconds), including the reading notice and final repaint. The test compares incremental updates with a full repaint and checks the outline pixels on alternating pages. It also exercises eight overlapping windows, pagination on both filesystems, duplicate labels, nested paths, a disk replacement during a listing, repeat launch and Shift recovery. Terminal checks cover focus changes during key repeat, editing, history wraparound, long and binary output, stopping TYPE and removing a disk at a page break.
 
 The file tests run folder and terminal actions on disposable writable media and check the output trees and copied bytes with both SDK filesystem readers. They exercise a changed source record, full, corrupt and read-only media, and disk replacement during confirmation, just before INT 3 and at the final controller store. The replacement images must be byte-for-byte unchanged.
+
+The [system test](../../tests/furydesk_system.py) extracts the shipping kit, boots a disposable copy, checks startup priority and recovery, then verifies saved preferences and the original files offline.
 
 The [SDK test](../../tests/furydesk_sdk.py) unpacks `build/FuryDeskSDK.zip` and rebuilds the example with isolated Python imports. [Native checks](../../tests/furydesk_sdk.inc) compare panel pixels across the two adapters, verify calculations and key transitions, and check terminal focus after dismissal.
 
