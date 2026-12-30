@@ -41,6 +41,19 @@ static int editor(){
         CHECK(m.mem[paper+75*640+178]==0 && m.mem[paper+76*640+179]==0);
         key('D'); key('N'); key('2');
     }
+    key('9');
+    for (int k : {'6','7','8'}) {
+        key(k);
+        click(384,305);
+        int ink=0;
+        for (int y=301;y<=309;y++)
+            for (int x=380;x<=388;x++)
+                ink+=m.mem[paper+y*640+x]==7;
+        CHECK(ink>0 && ink<81);
+        key('U');
+        CHECK(m.mem[paper+305*640+384]==0);
+    }
+    key('D');
     click(606,180); // 5-pixel brush
     click(382,305); // paper + 305*640 + 384 starts bank 19
     CHECK(m.mem[paper+305*640+380]==7 && m.mem[paper+305*640+384]==7);
@@ -141,7 +154,14 @@ int main(){
     CHECK(m.mem[paper]==17 && m.mem[screen+63999]==17);
     key('B');
     key('S'); m.run(125000000);
-    CHECK(m.disk.dirty && m.disk.image[200*512+63999]==17 && m.video.mode==4);
+    auto fileOffset=[&](std::string name){
+        for(unsigned i=68*512;i<72*512;i+=32)
+            if(std::equal(name.begin(),name.end(),m.disk.image.begin()+i))
+                return 68*512+(read(&m.disk.image[i+14])-2)*2048;
+        return 0;
+    };
+    CHECK(fileOffset("CANVAS.IMG"));
+    CHECK(m.disk.dirty && m.disk.image[fileOffset("CANVAS.IMG")+63999]==17 && m.video.mode==4);
     key(13);
     CHECK(m.video.mode==1);
     key('H');
@@ -192,12 +212,6 @@ int main(){
     key('S');m.run(130000000);
     CHECK(m.video.mode==4 && !m.cpu[0].fault);
     key(27,5000000);
-    auto fileOffset=[&](std::string name){
-        for(unsigned i=68*512;i<72*512;i+=32)
-            if(std::equal(name.begin(),name.end(),m.disk.image.begin()+i))
-                return 68*512+(read(&m.disk.image[i+14])-2)*2048;
-        return 0;
-    };
     CHECK(fileOffset("MIX.LUT") && m.disk.image[fileOffset("MIX.LUT")+0x70c]==1);
     CHECK(m.disk.image[fileOffset("SCENE.MAP")]==3);
     launch("SYSTEM");
