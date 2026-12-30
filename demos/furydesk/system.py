@@ -18,7 +18,7 @@ import furyasm
 import furyfs2
 from outputs import check_outputs
 
-SYSTEM = "FuryDesk-0.9.f256"
+SYSTEM = "FuryDesk.f256"
 
 
 def files(build):

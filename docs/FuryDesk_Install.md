@@ -1,10 +1,10 @@
 # FuryDesk 0.9 · Installation and recovery
 
-The system kit contains a 256 MiB FuryFS2 system HD, a 32 MiB recovery floppy and this guide. Use the current FM-16 emulator with its bundled FuryOS 2.1 ROM. The emulator stores the hardware setup. FuryDesk loads from the chosen drive and saves its preferences on that drive.
+The system kit contains a 256 MiB FuryFS2 system HD (`FuryDesk.f256`), a 32 MiB bootable floppy (`FuryDesk.f32`) and this guide. Use the current FM-16 emulator with its bundled FuryOS 2.1 ROM. The emulator stores the hardware setup. FuryDesk loads from the chosen drive and saves its preferences on that drive.
 
 ## Start on Mac or Windows
 
-1. Extract the kit into a **new** folder. Keep the ZIP as a clean backup. Put your working `FuryDesk-0.9.f256` somewhere permanent outside the build directory. Allow at least 288 MiB for both images.
+1. Extract the kit into a **new** folder. Keep the ZIP as a clean backup. Put your working `FuryDesk.f256` somewhere permanent outside the build directory. Allow at least 288 MiB for both images.
 2. In **Hardware → FuryLink 2**, select a **FuryDrive HD-256**. Insert the working HD image read-only to try it. If the slot already holds a disk, use a spare slot or eject the old disk after saving your work.
 3. Choose **Hardware → Startup Order → Try First** and select FuryLink 2. Restart. The desktop should select the SYSTEM volume. Press **F6** or click **?** to check its physical location and access.
 4. In Quick Help, click **Open system disk**. Double-click **APPS**, then **DESKCALC.EXE**. The launch panel starts on Cancel. Select **Run** or press Tab then Return. Esc exits DeskCalc and reloads FuryDesk.

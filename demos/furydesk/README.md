@@ -26,7 +26,7 @@ Double-click an `.EXE` file, press Return on it or type `RUN path.EXE` in a term
 
 ![Review a launch from the SYSTEM drive](../../docs/furydesk/launch-06.png)
 
-**On Mac**, use `build/FM-16.app`. It keeps its own hardware settings. If you used the separate 0.6 preview, quit it before opening the same writable disk in the main app. For a first test with the sample HD, install a FuryDrive HD-256 in **Hardware → FuryLink 2**, insert a working copy of `FuryDesk-0.9.f256` from the [system kit](#start-from-hd), move that slot to the top of **Startup Order** and restart. Open **SYSTEM → APPS → SQUARE.EXE**. This short example uses both cores and exits immediately.
+**On Mac**, use `build/FM-16.app`. It keeps its own hardware settings. For a first test with the sample HD, install a FuryDrive HD-256 in **Hardware → FuryLink 2**, insert a working copy of `FuryDesk.f256` from the [system kit](#start-from-hd), move that slot to the top of **Startup Order** and restart. Open **SYSTEM → APPS → SQUARE.EXE**. This short example uses both cores and exits immediately.
 
 For an interactive round trip, leave the system HD mounted. Mount the original `PrismPaint.f32` in the internal floppy drive. Enter `RUN DISK:/BOOT.EXE` in a terminal, approve the launch and press Esc in PrismPaint to return. CloverTracker exits with F12. Orbit requires Restart. Use the original floppies for applications that read fixed sectors or companion resources.
 
@@ -157,7 +157,7 @@ After quitting, type `RUN` to reload FuryDesk if the original medium is still mo
 
 ## Start from HD
 
-An HD keeps the internal floppy available. Extract [the system kit](../../docs/FuryDesk_Install.md) into a fresh folder, or create a working HD from source with an unused output name.
+An HD keeps the internal floppy available. Extract `FuryDesk.f256` and `FuryDesk.f32` from [the system kit](../../docs/FuryDesk_Install.md) into a fresh folder, or create a working HD from source with an unused output name.
 
 ```sh
 cmake --build --preset release --target furydesk_system --parallel 4

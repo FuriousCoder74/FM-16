@@ -17,9 +17,13 @@ with tempfile.TemporaryDirectory() as tmp:
     hd = Path(tmp) / "New system.f256"
     install = [sys.executable, installer, Path.cwd(), "--install", hd]
     with zipfile.ZipFile("FuryDeskSystem.zip") as kit:
+        assert sorted(n for n in kit.namelist() if n.endswith((".f32", ".f256"))) == [
+            "FuryDesk.f256",
+            "FuryDesk.f32",
+        ]
         assert kit.read("FuryDesk.f32") == Path("FuryDesk.f32").read_bytes()
         assert kit.read("INSTALL.md") == (root / "docs/FuryDesk_Install.md").read_bytes()
-        assert kit.getinfo("FuryDesk-0.9.f256").file_size == furyfs2.SIZE
+        assert kit.getinfo("FuryDesk.f256").file_size == furyfs2.SIZE
     subprocess.run(install, check=True)
     with hd.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
         rows = furyfs2.tree(data)

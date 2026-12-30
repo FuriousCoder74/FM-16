@@ -139,9 +139,10 @@ def main():
     if args.command == "check":
         try:
             with zipfile.ZipFile(BUILD / SYSTEM_KIT) as kit:
-                images = [i for i in kit.infolist() if i.filename.endswith(".f256")]
-                if (len(images) != 1 or images[0].file_size != 256 << 20 or
-                        not {"INSTALL.md", "FuryDesk.f32"} <= set(kit.namelist()) or kit.testzip()):
+                images = sorted((i.filename, i.file_size) for i in kit.infolist()
+                                if i.filename.endswith((".f32", ".f256")))
+                if (images != [("FuryDesk.f256", 256 << 20), ("FuryDesk.f32", 32 << 20)] or
+                        "INSTALL.md" not in kit.namelist() or kit.testzip()):
                     raise ValueError("incomplete or corrupt system kit")
             print(f"ok      {SYSTEM_KIT}")
         except (OSError, ValueError, zipfile.BadZipFile) as error:

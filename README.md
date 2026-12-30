@@ -14,7 +14,7 @@ Adventure in [Sunstone](demos/sunstone/README.md), a top-down quest through an o
 
 ## FuryOS 2.1 storage and startup
 
-[FuryDesk 0.9](demos/furydesk/README.md) boots from the [system HD kit](docs/FuryDesk_Install.md) in `build/FuryDeskSystem.zip` or the `build/FuryDesk.f32` floppy. Press **F6** for Quick Help and a shortcut to the system disk.
+[FuryDesk 0.9](demos/furydesk/README.md) boots from either `FuryDesk.f256` (HD) or `FuryDesk.f32` (floppy). Both images are in [the system kit](docs/FuryDesk_Install.md) at `build/FuryDeskSystem.zip`. Press **F6** for Quick Help and a shortcut to the system disk.
 
 Browse floppy and HD directories and open up to four terminal windows. Choose **Actions** in a folder or enter `TYPE GUIDE.TXT` in a terminal. The updated 2.1 ROM supports confirmed file copies, renames, folder creation and file deletion. Earlier ROMs keep FuryDesk read-only. Double-click an executable or enter `RUN path.EXE` to [launch a program](demos/furydesk/README.md#launch-a-program). Use **Prefs** (F4) to save a theme and layout or **Calc** (F5) to open the built-in calculator. The [FuryDesk SDK](sdk/furydesk/README.md) builds the same calculator as a standalone program. See [the graphical boot plan](docs/FuryDesk_Plan.md#what-boots-in-furyos-30).
 
